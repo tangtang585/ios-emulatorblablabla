@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Checkout Kestrel
+      - name: Checkout Kestrel workflow files
         uses: actions/checkout@v4
 
       - name: Checkout pinned GPL Android QEMU build recipe
@@ -33,23 +33,26 @@ jobs:
             --output type=local,dest=/tmp/kestrel-qemu-out \
             vendor/podroid-qemu
 
-      - name: Verify Android QEMU artifacts
+      - name: Unpack and verify Android QEMU runtime
         run: |
           set -euo pipefail
-          test -s /tmp/kestrel-qemu-out/libqemu-system-aarch64.so
-          test -s /tmp/kestrel-qemu-out/libslirp.so
-          test -s /tmp/kestrel-qemu-out/libpodroid-launcher.so
+          INNER_ZIP="$(find /tmp/kestrel-qemu-out -maxdepth 2 -type f -name 'kestrel-qemu-runtime-arm64-v8a.zip' -print -quit)"
+          test -n "$INNER_ZIP"
+          mkdir -p /tmp/kestrel-qemu-unpacked
+          unzip -q "$INNER_ZIP" -d /tmp/kestrel-qemu-unpacked
+          test -s /tmp/kestrel-qemu-unpacked/libqemu-system-aarch64.so
+          test -s /tmp/kestrel-qemu-unpacked/libslirp.so
+          test -s /tmp/kestrel-qemu-unpacked/libpodroid-launcher.so
           python3 - <<'PY'
           import pathlib, struct
-          root = pathlib.Path("/tmp/kestrel-qemu-out")
+          root = pathlib.Path("/tmp/kestrel-qemu-unpacked")
           for name in ("libqemu-system-aarch64.so", "libslirp.so", "libpodroid-launcher.so"):
               p = root / name
               data = p.read_bytes()
               if data[:4] != bytes((0x7f, 0x45, 0x4c, 0x46)) or data[4] != 2 or data[5] != 1:
                   raise SystemExit(f"{name}: not a little-endian ELF64 file")
-              machine = struct.unpack_from("<H", data, 18)[0]
-              if machine != 183:
-                  raise SystemExit(f"{name}: expected AArch64 ELF (183), got {machine}")
+              if struct.unpack_from("<H", data, 18)[0] != 183:
+                  raise SystemExit(f"{name}: not AArch64")
               phoff = struct.unpack_from("<Q", data, 32)[0]
               phentsize = struct.unpack_from("<H", data, 54)[0]
               phnum = struct.unpack_from("<H", data, 56)[0]
@@ -62,17 +65,70 @@ jobs:
               print(f"verified {name}: AArch64 ELF64, 16 KiB PT_LOAD alignment")
           PY
           mkdir -p /tmp/kestrel-qemu-package
-          cp /tmp/kestrel-qemu-out/libqemu-system-aarch64.so /tmp/kestrel-qemu-package/
-          cp /tmp/kestrel-qemu-out/libslirp.so /tmp/kestrel-qemu-package/
-          cp /tmp/kestrel-qemu-out/libpodroid-launcher.so /tmp/kestrel-qemu-package/
-          printf '%s\n' 'QEMU_VERSION=11.1.2' 'PODROID_BUILD_RECIPE_COMMIT=7f2fa7bbb66ffc23c1b77add95b19f4ab892d295' > /tmp/kestrel-qemu-package/BUILD_INFO.txt
+          cp /tmp/kestrel-qemu-unpacked/libqemu-system-aarch64.so /tmp/kestrel-qemu-package/
+          cp /tmp/kestrel-qemu-unpacked/libslirp.so /tmp/kestrel-qemu-package/
+          cp /tmp/kestrel-qemu-unpacked/libpodroid-launcher.so /tmp/kestrel-qemu-package/
+          cp /tmp/kestrel-qemu-unpacked/BUILD_INFO.txt /tmp/kestrel-qemu-package/
           cd /tmp/kestrel-qemu-package
           zip -9 -r /tmp/kestrel-qemu-runtime-arm64-v8a.zip .
 
-      - name: Upload unbundled QEMU runtime artifact for inspection
+      - name: Upload unpacked QEMU runtime package
         uses: actions/upload-artifact@v4
         with:
           name: kestrel-qemu-runtime-arm64-v8a
           path: /tmp/kestrel-qemu-runtime-arm64-v8a.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  build-integrated-apk:
+    needs: build-qemu
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Kestrel Android app
+        uses: actions/checkout@v4
+        with:
+          ref: kestrel-kernel-prototype
+
+      - name: Download QEMU runtime from this workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: kestrel-qemu-runtime-arm64-v8a
+          path: /tmp/kestrel-qemu-artifact
+
+      - name: Package QEMU libraries into Android app
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          unzip -q /tmp/kestrel-qemu-artifact/kestrel-qemu-runtime-arm64-v8a.zip -d app/src/main/jniLibs/arm64-v8a
+          test -s app/src/main/jniLibs/arm64-v8a/libqemu-system-aarch64.so
+          test -s app/src/main/jniLibs/arm64-v8a/libslirp.so
+          test -s app/src/main/jniLibs/arm64-v8a/libpodroid-launcher.so
+          ls -lh app/src/main/jniLibs/arm64-v8a
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018 cmake;3.22.1'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build integrated Kestrel APK
+        run: gradle assembleDebug
+
+      - name: Upload integrated Kestrel APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: kestrel-qemu-integrated-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
