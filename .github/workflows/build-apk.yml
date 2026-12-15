@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release tag to publish (default: kestrel-v0.2.0)"
+        description: "Release tag to publish (default: kestrel-v0.3.0)"
         required: false
-        default: "kestrel-v0.2.0"
+        default: "kestrel-v0.3.0"
   push:
     branches: [main, kestrel-kernel-prototype]
 permissions:
@@ -34,18 +34,18 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Publish Kestrel prototype release
-        if: github.ref == 'refs/heads/kestrel-kernel-prototype'
+        if: github.ref == 'refs/heads/kestrel-kernel-prototype' && github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release_tag || 'kestrel-v0.2.0' }}
-          name: Kestrel Android Prototype v0.2
+          name: Kestrel BIG UPDATE v0.3
           target_commitish: kestrel-kernel-prototype
           body: |
-            Kestrel v0.2 Android research prototype.
+            Kestrel v0.3 BIG UPDATE — Apple firmware catalogue integration.
 
-            Includes the native C++ runtime and Android JNI bridge, kernel primitive self-tests, and a bounded IPSW ZIP-structure inspector that reports recognized manifest and boot-related paths without extracting firmware.
+            Includes the native C++ runtime and Android JNI bridge, kernel primitive self-tests, bounded IPSW ZIP inspection, and a live device-specific IPSW.me catalogue for iPhone 11, iPhone 12 and iPhone 13 reference profiles. Displays iOS 26/27 entries, reported signing status, build IDs, file sizes and Apple CDN links.
 
-            **Important:** This is not Apple's XNU kernel and does not boot iOS, install or decrypt IPSW firmware, verify Apple signatures, or run IPA apps. The IPSW inspector is a partial archive-structure check only.
+            **Important:** Kestrel v0.3 does not boot iOS, implement XNU, verify restore authorization with Apple TSS, decrypt firmware, or run IPA apps. Signing status is catalogue-reported and may be stale. Download links open externally; firmware is not bundled.
           files: app/build/outputs/apk/debug/app-debug.apk
           draft: false
           prerelease: true
