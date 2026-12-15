@@ -45,3 +45,13 @@ ctest --test-dir build --output-on-failure
 The Android app includes a bounded IPSW archive inspector. It scans a limited amount of ZIP content and reports selected manifest / boot-related paths when found. It is a partial structural inspection only: it does not authenticate, decrypt, extract, install, or boot Apple firmware.
 
 The QEMU ARM64 screen remains a capability / research report. QEMU is not bundled and no guest kernel is booted by this milestone. The next engineering target is an independent minimal ARM64 kernel that can be built and tested in QEMU; that would still be separate from Apple's XNU kernel.
+
+ 
+## Kestrel v0.3 — BIG UPDATE: Apple firmware catalogue
+
+The Android firmware catalogue queries the public IPSW.me v4 device endpoint for:
+- iPhone 11 — `iPhone12,1`
+- iPhone 12 — `iPhone13,2`
+- iPhone 13 — `iPhone14,5`
+
+It filters catalogue entries for iOS 26 or iOS 27, displays reported signing state, build ID and file size, and offers an external Apple CDN link only for entries reported as signed. Signing information from a third-party catalogue may be delayed or stale; it is not live Apple TSS restore authorization. The feature does not download, decrypt, authenticate, install, or boot iOS.
