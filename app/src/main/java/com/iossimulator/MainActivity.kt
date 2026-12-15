@@ -19,10 +19,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class MainActivity : Activity() {
-    private val versions = listOf("iOS 15", "iOS 16", "iOS 17", "iOS 18", "iOS 26", "iOS 27")
+    private val versions = (14..27).map { "iOS $it" }
     private var selected = "iOS 18"
-    private var firmwareTarget = "iOS 15"
-    private val firmwareTargets = listOf("iOS 15", "iOS 16", "iOS 17")
+    private var firmwareTarget = "iOS 14"
+    private val firmwareTargets = (14..27).map { "iOS $it" }
     private val firmwarePrefs by lazy { getSharedPreferences("kestrel_firmware", MODE_PRIVATE) }
     private val firmwarePickerRequest = 715
     private lateinit var root: LinearLayout
@@ -129,7 +129,7 @@ class MainActivity : Activity() {
         item("Kestrel kernel lab", "Native C++ and JNI self-test") { showKestrelLab() }
 
         section("APPLE FIRMWARE")
-        item("Firmware catalogue", "iPhone 11 / 12 / 13 · iOS 26 / 27") { showFirmwareCatalog() }
+        item("Firmware catalogue", "iPhone 11 / 12 / 13 · iOS 14–27") { showFirmwareCatalog() }
         item("Local IPSW manager", "Import and inspect a firmware archive") { showFirmwareManager() }
 
         root.addView(text(
@@ -182,7 +182,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(box) }
         setContentView(scroll)
         box.addView(text("Apple Firmware Manager", 26f, white, true))
-        box.addView(text("IPSW library · iOS 15, 16 and 17", 14f, Color.LTGRAY)
+        box.addView(text("IPSW library · iOS 14–27", 14f, Color.LTGRAY)
             .apply { setPadding(0, dp(5), 0, dp(18)) })
         box.addView(text("Choose the iOS generation this IPSW is intended for:", 14f, white))
         val spinner = Spinner(this)
@@ -350,7 +350,7 @@ class MainActivity : Activity() {
     private fun showFirmwareCatalog() {
         val devices = listOf("iPhone 11 · iPhone12,1", "iPhone 12 · iPhone13,2", "iPhone 13 · iPhone14,5")
         val identifiers = listOf("iPhone12,1", "iPhone13,2", "iPhone14,5")
-        val osTargets = listOf("iOS 26", "iOS 27")
+        val osTargets = (14..27).map { "iOS $it" }
         var selectedDevice = 0
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -360,7 +360,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(box) }
         setContentView(scroll)
         box.addView(text("Kestrel Firmware Catalogue", 25f, white, true))
-        box.addView(text("Live device-specific IPSW.me metadata · iOS 26 / 27", 14f, Color.LTGRAY)
+        box.addView(text("Live device-specific IPSW.me metadata · iOS 14–27", 14f, Color.LTGRAY)
             .apply { setPadding(0, dp(6), 0, dp(16)) })
         box.addView(text("REFERENCE IPHONE", 12f, Color.rgb(105, 190, 255), true))
         val deviceSpinner = Spinner(this)
