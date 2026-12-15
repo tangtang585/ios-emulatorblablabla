@@ -122,12 +122,18 @@ jobs:
       - name: Package QEMU libraries into Android app
         run: |
           set -euo pipefail
-          mkdir -p app/src/main/jniLibs/arm64-v8a
-          unzip -q /tmp/kestrel-qemu-artifact/kestrel-qemu-runtime-arm64-v8a.zip -d app/src/main/jniLibs/arm64-v8a
-          test -s app/src/main/jniLibs/arm64-v8a/libqemu-system-aarch64.so
-          test -s app/src/main/jniLibs/arm64-v8a/libslirp.so
-          test -s app/src/main/jniLibs/arm64-v8a/libpodroid-launcher.so
-          ls -lh app/src/main/jniLibs/arm64-v8a
+          mkdir -p /tmp/kestrel-runtime-unpacked app/src/main/jniLibs/arm64-v8a app/src/main/assets/qemu
+          unzip -q /tmp/kestrel-qemu-artifact/kestrel-qemu-runtime-arm64-v8a.zip -d /tmp/kestrel-runtime-unpacked
+          for name in libqemu-system-aarch64.so libslirp.so libpodroid-launcher.so; do
+            test -s "/tmp/kestrel-runtime-unpacked/$name"
+            cp "/tmp/kestrel-runtime-unpacked/$name" app/src/main/jniLibs/arm64-v8a/
+          done
+          # Include the matching ARM64 Linux test guest built by the pinned recipe.
+          test -s /tmp/kestrel-runtime-unpacked/vmlinuz-virt
+          test -s /tmp/kestrel-runtime-unpacked/initrd.img
+          cp /tmp/kestrel-runtime-unpacked/vmlinuz-virt app/src/main/assets/qemu/
+          cp /tmp/kestrel-runtime-unpacked/initrd.img app/src/main/assets/qemu/
+          ls -lh app/src/main/jniLibs/arm64-v8a app/src/main/assets/qemu
 
       - name: Set up Java
         uses: actions/setup-java@v4
