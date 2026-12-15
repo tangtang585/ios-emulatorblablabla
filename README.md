@@ -8,10 +8,11 @@ An iOS-inspired interface simulator targeting Android 9+ (API 28+).
 - Control Center and simple app previews
 - Experimental execution information screen
 - QEMU ARM64 Lab screen with Android ABI, API, and memory-class diagnostics
+- Android-only QEMU integration roadmap for a first generic ARM64 Linux guest
 - Clearly labeled generic AArch64 VM profile and host-acceleration limitations
 
 ## Important limitations
-This project is a visual simulator, not Apple's iOS operating system. Selecting a version changes the preview label; it does not install or boot that iOS release. The experimental execution screen and QEMU ARM64 Lab are informational diagnostics only. QEMU is not bundled, no guest OS is supplied, and no iOS firmware or Apple GPU driver is supported. Android devices cannot generally boot iOS firmware or run arbitrary IPA files. No iOS firmware or Apple proprietary components are bundled.
+This project is a research prototype, not Apple's iOS operating system. Selecting a version changes the preview label; it does not install or boot that iOS release. The experimental execution screen and QEMU ARM64 Lab are informational diagnostics only in the current build. QEMU is not bundled, no guest OS is supplied, and no iOS firmware or Apple GPU driver is supported. The first planned execution milestone is a tiny ARM64 Linux guest under QEMU on Android; that is not iOS. See [the Android-only QEMU plan](native/qemu/ANDROID_PORT_PLAN.md). No iOS firmware or Apple proprietary components are bundled.
 
 ## Build APK
 1. Open the repository's Actions tab.
