@@ -26,6 +26,8 @@ class QemuVmActivity : Activity() {
     private lateinit var details: TextView
     private lateinit var memorySpinner: Spinner
     private lateinit var memoryInfo: TextView
+    private lateinit var runtimeLog: TextView
+    @Volatile private var qemuProcess: Process? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -161,22 +163,24 @@ class QemuVmActivity : Activity() {
         root.addView(details, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(12)
         })
+        runtimeLog = label("VM console is idle.", 12f, Color.rgb(190, 210, 230)).apply {
+            maxLines = 24
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+        }
+        panel(runtimeLog)
+        root.addView(runtimeLog, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
         root.addView(action("Check QEMU runtime") {
             details.text = runtimeReport()
         }.apply { setPadding(dp(14), dp(12), dp(14), dp(12)) },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
-        root.addView(action("Start virtual machine") {
-            val kernel = prefs.getString("kernel_uri", null)
-            if (kernel.isNullOrBlank()) {
-                details.text = "Select a Linux kernel image first."
-            } else {
-                details.text = runtimeReport() +
-                    "\n\nVM launch is not available in this APK because the QEMU engine and launch adapter have not been integrated yet. Your selected files are only saved as document references."
-            }
-        }.apply { setPadding(dp(14), dp(12), dp(14), dp(12)) },
+        root.addView(action("Start virtual machine") { startVirtualMachine() }
+            .apply { setPadding(dp(14), dp(12), dp(14), dp(12)) },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        root.addView(action("Stop virtual machine") { stopVirtualMachine() }
+            .apply { setPadding(dp(14), dp(12), dp(14), dp(12)) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
         val warning = label(
             "CURRENT BUILD LIMITS\nThis screen saves a guest configuration and document references. It does not execute a VM yet. QEMU's native Android runtime is not packaged in this build. The first guest target is Linux; this does not boot IPSW, XNU, iOS, or IPA apps. Do not import an IPSW here.",
@@ -189,6 +193,76 @@ class QemuVmActivity : Activity() {
         root.addView(action("Back to Kestrel") { finish() },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
     }
+
+    private fun appendConsole(message: String) {
+        runOnUiThread { runtimeLog.text = (runtimeLog.text.toString() + "\n" + message).takeLast(12000) }
+    }
+
+    private fun copyGuestDocument(uriText: String, fileName: String): File {
+        val destination = File(filesDir, fileName)
+        val input = contentResolver.openInputStream(Uri.parse(uriText))
+            ?: throw IllegalStateException("Cannot open selected guest image.")
+        input.use { source -> destination.outputStream().use { sink -> source.copyTo(sink) } }
+        if (!destination.isFile || destination.length() == 0L) throw IllegalStateException("Guest image is empty.")
+        return destination
+    }
+
+    private fun startVirtualMachine() {
+        if (qemuProcess?.isAlive == true) { details.text = "A QEMU guest is already running."; return }
+        if (!Build.SUPPORTED_ABIS.contains("arm64-v8a")) { details.text = "This runtime requires arm64-v8a."; return }
+        val launcher = File(applicationInfo.nativeLibraryDir, "libpodroid-launcher.so")
+        val qemu = File(applicationInfo.nativeLibraryDir, "libqemu-system-aarch64.so")
+        val slirp = File(applicationInfo.nativeLibraryDir, "libslirp.so")
+        if (!launcher.isFile || !qemu.isFile || !slirp.isFile) { details.text = "QEMU runtime is missing from this APK."; return }
+        val kernelUri = prefs.getString("kernel_uri", null)
+        if (kernelUri.isNullOrBlank()) { details.text = "Choose an ARM64 Linux kernel first. IPSW is not a Linux kernel."; return }
+        val memoryMb = if (memorySpinner.selectedItemPosition == 0) recommendedGuestRamMb() else listOf(128, 256, 384, 512)[memorySpinner.selectedItemPosition - 1]
+        runtimeLog.text = "Preparing guest files and starting QEMU…"
+        details.text = "QEMU startup requested · AArch64 virt · " + memoryMb + " MB RAM"
+        Thread {
+            try {
+                val kernel = copyGuestDocument(kernelUri, "kestrel-guest-kernel")
+                val initrdUri = prefs.getString("initrd_uri", null)
+                val command = mutableListOf(
+                    launcher.absolutePath, qemu.absolutePath, "-machine", "virt",
+                    "-accel", "tcg,thread=single", "-cpu", "cortex-a57", "-smp", "1",
+                    "-m", memoryMb.toString() + "M", "-display", "none", "-serial", "stdio",
+                    "-monitor", "none", "-kernel", kernel.absolutePath,
+                    "-append", "console=ttyAMA0,115200 panic=-1"
+                )
+                if (!initrdUri.isNullOrBlank()) {
+                    val initrd = copyGuestDocument(initrdUri, "kestrel-guest-initramfs")
+                    command.addAll(listOf("-initrd", initrd.absolutePath))
+                }
+                val process = ProcessBuilder(command).directory(filesDir).redirectErrorStream(true).start()
+                qemuProcess = process
+                appendConsole("QEMU process started. Waiting for serial output…")
+                process.inputStream.bufferedReader().useLines { lines -> lines.forEach { appendConsole(it) } }
+                val exitCode = process.waitFor()
+                qemuProcess = null
+                appendConsole("QEMU exited with code " + exitCode + ".")
+                runOnUiThread { details.text = "QEMU stopped · exit code " + exitCode }
+            } catch (error: Exception) {
+                qemuProcess = null
+                appendConsole("QEMU launch failed: " + (error.message ?: error.javaClass.simpleName))
+                runOnUiThread { details.text = "QEMU could not start. See console output." }
+            }
+        }.start()
+    }
+
+    private fun stopVirtualMachine() {
+        val process = qemuProcess
+        if (process == null || !process.isAlive) { details.text = "No QEMU guest is running."; return }
+        process.destroy()
+        Thread {
+            try { if (!process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) process.destroyForcibly() }
+            catch (_: InterruptedException) { process.destroyForcibly(); Thread.currentThread().interrupt() }
+        }.start()
+        details.text = "Stop requested for QEMU guest."
+        appendConsole("Stop requested.")
+    }
+
+    override fun onDestroy() { qemuProcess?.destroy(); super.onDestroy() }
 
     private fun chooseFile(kind: String) {
         pendingKind = kind
