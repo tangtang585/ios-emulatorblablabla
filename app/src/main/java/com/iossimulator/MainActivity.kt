@@ -13,6 +13,7 @@ import android.widget.*
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import java.util.zip.ZipInputStream
 
 class MainActivity : Activity() {
     private val versions = listOf("iOS 15", "iOS 16", "iOS 17", "iOS 18", "iOS 26", "iOS 27")
@@ -233,12 +234,100 @@ class MainActivity : Activity() {
                     setColor(Color.rgb(31, 43, 68)); cornerRadius = dp(12).toFloat()
                 }
             })
+            if (uri != null) {
+                box.addView(button("Inspect $target IPSW archive") {
+                    inspectFirmwareArchive(Uri.parse(uri), target, box)
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            }
         }
         box.addView(text(
             "IMPORTANT\nThis manager stores a reference to a user-selected IPSW using Android's document picker. It does not include, download, decrypt, modify, install, or boot Apple firmware. A filename and selected iOS generation do not prove device compatibility or Apple signature validity. Real execution is not implemented in Kestrel.",
             13f, Color.rgb(255, 205, 145)
         ).apply { setPadding(0, dp(18), 0, dp(18)) })
         box.addView(button("Back to Home") { showHome() })
+    }
+
+    private fun inspectFirmwareArchive(uri: Uri, target: String, container: LinearLayout) {
+        val status = text("Inspecting $target archive…", 14f, Color.LTGRAY)
+        status.setPadding(dp(12), dp(12), dp(12), dp(12))
+        container.addView(status)
+        Thread {
+            val found = mutableListOf<String>()
+            var entries = 0
+            var bytesRead = 0L
+            var stoppedEarly = false
+            var zipHeader = false
+            var error: String? = null
+            try {
+                val stream = contentResolver.openInputStream(uri)
+                if (stream == null) {
+                    error = "Android could not open this file reference."
+                } else {
+                    ZipInputStream(stream).use { zip ->
+                        var entry = zip.nextEntry
+                        if (entry != null) zipHeader = true
+                        val buffer = ByteArray(8192)
+                        while (entry != null && entries < 500 && bytesRead < 64L * 1024L * 1024L) {
+                            entries++
+                            val lower = entry.name.lowercase()
+                            if (lower.endsWith("buildmanifest.plist") ||
+                                lower.endsWith("restore.plist") ||
+                                lower.contains("kernelcache") ||
+                                lower.contains("devicetree") ||
+                                lower.contains("iboot") ||
+                                lower.contains("firmware/all_flash")) {
+                                found.add(entry.name.take(220))
+                            }
+                            if (entry.size > 8L * 1024L * 1024L) {
+                                stoppedEarly = true
+                                break
+                            }
+                            var entryBytes = 0L
+                            while (entryBytes <= 8L * 1024L * 1024L) {
+                                val remaining = 8L * 1024L * 1024L + 1L - entryBytes
+                                val n = zip.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                if (n <= 0) break
+                                entryBytes += n
+                                bytesRead += n
+                                if (bytesRead >= 64L * 1024L * 1024L) {
+                                    stoppedEarly = true
+                                    break
+                                }
+                            }
+                            if (entryBytes > 8L * 1024L * 1024L || stoppedEarly) {
+                                stoppedEarly = true
+                                break
+                            }
+                            entry = zip.nextEntry
+                        }
+                        if (entries >= 500 || bytesRead >= 64L * 1024L * 1024L) stoppedEarly = true
+                    }
+                }
+            } catch (e: Exception) {
+                error = e.message ?: e.javaClass.simpleName
+            }
+            val report = buildString {
+                append("IPSW archive inspection · $target\n")
+                append("ZIP local header: ").append(if (zipHeader) "detected" else "not detected").append("\n")
+                append("Entries inspected: ").append(entries).append("\n")
+                append("Uncompressed data read: ").append(android.text.format.Formatter.formatFileSize(this@MainActivity, bytesRead)).append("\n\n")
+                if (found.isEmpty()) append("No recognized manifest, kernelcache, device-tree or iBoot paths were found in the inspected portion.\n")
+                else {
+                    append("Recognized paths:\n")
+                    found.take(30).forEach { append("• ").append(it).append("\n") }
+                }
+                if (stoppedEarly) append("\nInspection stopped at its safety limit; this is a partial scan.\n")
+                if (error != null) append("\nRead error: ").append(error).append("\n")
+                append("\nThis is archive-structure inspection only. It does not verify Apple signatures, decrypt firmware, validate device compatibility, or boot iOS.")
+            }
+            runOnUiThread {
+                status.text = report
+                status.setTextColor(white)
+                status.background = GradientDrawable().apply {
+                    setColor(Color.rgb(31, 43, 68)); cornerRadius = dp(12).toFloat()
+                }
+            }
+        }.start()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
