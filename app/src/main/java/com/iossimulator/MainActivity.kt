@@ -167,9 +167,9 @@ class MainActivity : Activity() {
             14f, Color.rgb(255, 205, 145)
         ).apply {
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = GradientDrawable().apply {
+            setBackground(GradientDrawable().apply {
                 setColor(Color.rgb(48, 39, 35)); cornerRadius = dp(14).toFloat()
-            }
+            })
         })
         box.addView(button("Back to Home") { showHome() },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
