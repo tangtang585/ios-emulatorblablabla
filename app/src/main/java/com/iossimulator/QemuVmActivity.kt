@@ -338,7 +338,7 @@ class QemuVmActivity : Activity() {
         val soc = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else "not exposed by this Android version"
         return "ANDROID HOST\nModel: ${Build.MODEL}\nManufacturer: ${Build.MANUFACTURER}\nSoC: $soc\nHardware: ${Build.HARDWARE}\nABI: $abi\nCPU cores exposed: ${Runtime.getRuntime().availableProcessors()}\n$cpuLines\nApp memory class: $memoryClass MB\nAvailable RAM: ${memory.availMem / (1024L * 1024L)} MB\nFree app-storage volume: $freeStorageMb MB\n${memoryRecommendation()}\n\niPHONE RESEARCH TARGET\niPhone 11 (iPhone12,1), A13 Bionic — research profile only; no iPhone hardware model exists in this build.\n\n" +
             if (engine.exists()) {
-                "QEMU engine library detected, but the VM launch adapter is not connected."
+                if (File(nativeDir, "libpodroid-launcher.so").exists() && File(nativeDir, "libslirp.so").exists()) "QEMU engine, launcher and networking library detected. A Linux guest kernel is still required." else "QEMU runtime is incomplete: required libraries are missing."
             } else {
                 "QEMU runtime: NOT FOUND in this APK."
             }
