@@ -2,6 +2,8 @@ package com.iossimulator
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Build
+import android.os.StatFs
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.content.Intent
@@ -120,6 +122,16 @@ class QemuVmActivity : Activity() {
             }
         }
 
+        root.addView(label("FIRST iPHONE RESEARCH TARGET", 11f, blue, true).apply {
+            setPadding(0, dp(16), 0, dp(6))
+        })
+        val target = label(
+            "iPhone 11 · iPhone12,1 · A13 Bionic\nInitial compatibility research target only. The iPhone SoC, boot chain, device tree, security hardware and drivers are NOT emulated yet.",
+            13f, Color.rgb(255, 205, 145)
+        )
+        panel(target)
+        root.addView(target)
+
         root.addView(label("MACHINE PROFILE", 11f, blue, true).apply {
             setPadding(0, dp(16), 0, dp(6))
         })
@@ -232,10 +244,25 @@ class QemuVmActivity : Activity() {
     private fun runtimeReport(): String {
         val nativeDir = File(applicationInfo.nativeLibraryDir)
         val engine = File(nativeDir, "libqemu-system-aarch64.so")
-        val abi = android.os.Build.SUPPORTED_ABIS.joinToString()
+        val abi = Build.SUPPORTED_ABIS.joinToString()
         val manager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
         val memoryClass = manager.memoryClass
-        return "HOST: ${android.os.Build.MODEL}\nABI: $abi\nApp memory class: $memoryClass MB\n${memoryRecommendation()}\n" +
+        val memory = android.app.ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val storage = StatFs(filesDir.absolutePath)
+        val freeStorageMb = storage.availableBytes / (1024L * 1024L)
+        val cpuLines = try {
+            File("/proc/cpuinfo").readLines()
+                .filter { it.startsWith("Hardware") || it.startsWith("model name") || it.startsWith("Processor") }
+                .distinct()
+                .take(3)
+                .joinToString("\\n")
+                .ifBlank { "CPU details: not exposed by Android" }
+        } catch (_: Exception) {
+            "CPU details: not readable"
+        }
+        val soc = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else "not exposed by this Android version"
+        return "ANDROID HOST\nModel: ${Build.MODEL}\nManufacturer: ${Build.MANUFACTURER}\nSoC: $soc\nHardware: ${Build.HARDWARE}\nABI: $abi\nCPU cores exposed: ${Runtime.getRuntime().availableProcessors()}\n$cpuLines\nApp memory class: $memoryClass MB\nAvailable RAM: ${memory.availMem / (1024L * 1024L)} MB\nFree app-storage volume: $freeStorageMb MB\n${memoryRecommendation()}\n\niPHONE RESEARCH TARGET\niPhone 11 (iPhone12,1), A13 Bionic — research profile only; no iPhone hardware model exists in this build.\n\n" +
             if (engine.exists()) {
                 "QEMU engine library detected, but the VM launch adapter is not connected."
             } else {
