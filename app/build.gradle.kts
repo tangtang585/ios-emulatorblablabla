@@ -36,4 +36,11 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // Extract native payloads into nativeLibraryDir so the QEMU launcher can exec them.
+            useLegacyPackaging = true
+        }
+    }
+
 }
