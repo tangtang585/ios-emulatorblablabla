@@ -92,6 +92,8 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         root.addView(button("Experimental iOS execution") { showExperimental() },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        root.addView(button("iDroid Runtime Lab") { showIDroidLab() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         root.addView(button("QEMU ARM64 Lab") { showQemuLab() },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         root.addView(text("This app simulates the iOS interface. It does not contain Apple's iOS firmware or run iPhone apps.", 12f, white)
@@ -161,13 +163,67 @@ class MainActivity : Activity() {
         box.addView(text(
             "IMPORTANT\nA QEMU ARM64 virtual machine is not an iPhone. This screen does not boot iOS, install Apple firmware, run IPA apps, or provide an Adreno-to-iOS GPU driver. QEMU itself and a compatible guest image are not included in this APK.",
             14f, Color.rgb(255, 205, 145)
-        ).apply { setPadding(dp(14), dp(14), dp(14), dp(14))
-            .background = GradientDrawable().apply {
+        ).apply {
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = GradientDrawable().apply {
                 setColor(Color.rgb(48, 39, 35)); cornerRadius = dp(14).toFloat()
             }
         })
         box.addView(button("Back to Home") { showHome() },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+    }
+
+
+    private fun showIDroidLab() {
+        val manager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+        val memory = android.app.ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val storage = StatFs(filesDir.absolutePath)
+        val freeGb = storage.availableBytes / (1024L * 1024L * 1024L)
+        val ramGb = memory.totalMem / (1024L * 1024L * 1024L)
+        val arm64 = android.os.Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }
+        val vulkan = packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(26), dp(22), dp(24))
+            setBackgroundColor(Color.rgb(12, 20, 36))
+        }
+        val scroll = ScrollView(this).apply { addView(box) }
+        setContentView(scroll)
+        box.addView(text("iDroid Runtime Lab", 27f, white, true))
+        box.addView(text("Real iOS-on-Android compatibility check", 14f, Color.LTGRAY)
+            .apply { setPadding(0, dp(5), 0, dp(18)) })
+        box.addView(text("HOST DEVICE CHECK", 12f, Color.rgb(105, 190, 255), true))
+        val report = "Android: " + android.os.Build.VERSION.RELEASE +
+            " (API " + android.os.Build.VERSION.SDK_INT + ")\\n" +
+            "CPU ABI: " + android.os.Build.SUPPORTED_ABIS.joinToString() + "\\n" +
+            "64-bit ARM: " + if (arm64) "Detected" else "Not detected" +
+            "\\nInstalled RAM: " + ramGb + " GB" +
+            "\\nFree storage: " + freeGb + " GB" +
+            "\\nVulkan feature: " + if (vulkan) "Detected" else "Not detected"
+        box.addView(text(report, 15f, white).apply { setPadding(0, dp(10), 0, dp(20)) })
+        box.addView(text("UPSTREAM iDROID STATUS", 12f, Color.rgb(105, 190, 255), true))
+        box.addView(text(
+            "Current upstream target: iOS 27.2.1\\n" +
+            "iOS 15 / 16 / 17 / 18 / 26: not supported by this upstream target\\n" +
+            "Runtime in this APK: NOT integrated\\nFirmware: not bundled",
+            15f, white
+        ).apply { setPadding(0, dp(10), 0, dp(20)) })
+        box.addView(text(
+            "REQUIREMENTS & LIMITS\\nUpstream iDroid documents ARM64 with LSE atomics, Linux kernel 4.19+ (5.13+ on PAC devices), 6 GB RAM minimum (4 GB experimental), and about 50 GB free storage. Vulkan is optional but recommended for hardware rendering. This screen cannot verify LSE, PAC, kernel compatibility, or GPU driver compatibility.\\n\\nThis APK does NOT contain the iDroid runtime. It does not boot iOS or execute IPA apps. A real port requires integrating the upstream GPL-3.0 native runtime and its build system; version labels alone cannot add older iOS support.",
+            14f, Color.rgb(255, 205, 145)
+        ).apply {
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(48, 39, 35)); cornerRadius = dp(14).toFloat()
+            }
+        })
+        box.addView(button("Open official iDroid project") {
+            startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://github.com/tiann/iDroid")))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        box.addView(button("Back to Home") { showHome() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
     }
 
     private fun showExperimental() {
