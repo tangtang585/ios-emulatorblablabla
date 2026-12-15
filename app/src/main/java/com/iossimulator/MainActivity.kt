@@ -70,7 +70,7 @@ class MainActivity : Activity() {
         root.addView(text("KESTREL", 13f, Color.rgb(130, 170, 225), true))
         root.addView(text("iOS research environment", 25f, white, true)
             .apply { setPadding(0, dp(5), 0, dp(4)) })
-        root.addView(text("Version 0.3 · BIG FIRMWARE UPDATE", 12f, Color.LTGRAY)
+        root.addView(text("Version 0.4 · FULL FIRMWARE CATALOGUE", 12f, Color.LTGRAY)
             .apply { setPadding(0, 0, 0, dp(22)) })
 
         val device = LinearLayout(this).apply {
@@ -130,7 +130,7 @@ class MainActivity : Activity() {
         item("Kestrel kernel lab", "Native C++ and JNI self-test") { showKestrelLab() }
 
         section("APPLE FIRMWARE")
-        item("Firmware catalogue", "iPhone 11 / 12 / 13 · iOS 14–27") { showFirmwareCatalog() }
+        item("Firmware catalogue", "All listed iPhone / iPod models · iOS 14–27") { showFirmwareCatalog() }
         item("Local IPSW manager", "Import and inspect a firmware archive") { showFirmwareManager() }
 
         root.addView(text(
