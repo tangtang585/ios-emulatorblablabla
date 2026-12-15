@@ -5,6 +5,8 @@ import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.StatFs
+import android.content.pm.PackageManager
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -197,10 +199,10 @@ class MainActivity : Activity() {
         val report = "Android: " + android.os.Build.VERSION.RELEASE +
             " (API " + android.os.Build.VERSION.SDK_INT + ")\\n" +
             "CPU ABI: " + android.os.Build.SUPPORTED_ABIS.joinToString() + "\\n" +
-            "64-bit ARM: " + if (arm64) "Detected" else "Not detected" +
+            "64-bit ARM: " + (if (arm64) "Detected" else "Not detected") +
             "\\nInstalled RAM: " + ramGb + " GB" +
             "\\nFree storage: " + freeGb + " GB" +
-            "\\nVulkan feature: " + if (vulkan) "Detected" else "Not detected"
+            "\\nVulkan feature: " + (if (vulkan) "Detected" else "Not detected")
         box.addView(text(report, 15f, white).apply { setPadding(0, dp(10), 0, dp(20)) })
         box.addView(text("UPSTREAM iDROID STATUS", 12f, Color.rgb(105, 190, 255), true))
         box.addView(text(
