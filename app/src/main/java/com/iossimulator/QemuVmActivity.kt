@@ -1,0 +1,223 @@
+package com.iossimulator
+
+import android.app.Activity
+import android.os.Bundle
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.view.Gravity
+import android.view.View
+import android.widget.*
+import java.io.File
+
+class QemuVmActivity : Activity() {
+    private val prefs by lazy { getSharedPreferences("kestrel_qemu_vm", MODE_PRIVATE) }
+    private val kernelRequest = 821
+    private val initrdRequest = 822
+    private var pendingKind = ""
+
+    private val white = Color.WHITE
+    private val muted = Color.LTGRAY
+    private val blue = Color.rgb(105, 190, 255)
+    private lateinit var details: TextView
+    private lateinit var memorySpinner: Spinner
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(12, 20, 36)
+        window.navigationBarColor = Color.rgb(12, 20, 36)
+        render()
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun label(value: String, size: Float = 14f, color: Int = white, bold: Boolean = false) =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+
+    private fun panel(view: View) {
+        view.setPadding(dp(14), dp(13), dp(14), dp(13))
+        view.background = GradientDrawable().apply {
+            setColor(Color.rgb(27, 33, 43))
+            setStroke(dp(1), Color.rgb(52, 63, 79))
+            cornerRadius = dp(9).toFloat()
+        }
+    }
+
+    private fun action(title: String, callback: () -> Unit) =
+        label(title, 15f, white, true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(35, 43, 58))
+                setStroke(dp(1), Color.rgb(65, 77, 96))
+                cornerRadius = dp(8).toFloat()
+            }
+            setOnClickListener { callback() }
+        }
+
+    private fun render() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(22), dp(18), dp(24))
+            setBackgroundColor(Color.rgb(16, 20, 27))
+        }
+        val scroll = ScrollView(this).apply { addView(root) }
+        setContentView(scroll)
+
+        root.addView(label("KESTREL / QEMU", 12f, blue, true))
+        root.addView(label("ARM64 virtual machine", 25f, white, true).apply {
+            setPadding(0, dp(5), 0, dp(5))
+        })
+        root.addView(label(
+            "Prepare a generic AArch64 Linux guest for the first QEMU milestone. This is not an iPhone machine.",
+            13f, muted
+        ).apply { setPadding(0, 0, 0, dp(18)) })
+
+        root.addView(label("GUEST KERNEL", 11f, blue, true))
+        root.addView(action("Choose Linux kernel image") { chooseFile("kernel") }.apply {
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        })
+        root.addView(label(kernelDescription(), 12f, muted).apply {
+            setPadding(0, dp(6), 0, dp(14))
+        })
+
+        root.addView(label("INITRAMFS (OPTIONAL)", 11f, blue, true))
+        root.addView(action("Choose initramfs image") { chooseFile("initrd") }.apply {
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        })
+        root.addView(label(initrdDescription(), 12f, muted).apply {
+            setPadding(0, dp(6), 0, dp(16))
+        })
+
+        root.addView(label("GUEST MEMORY", 11f, blue, true))
+        memorySpinner = Spinner(this)
+        memorySpinner.adapter = ArrayAdapter(
+            this, android.R.layout.simple_spinner_dropdown_item,
+            listOf("256 MB", "384 MB", "512 MB")
+        )
+        val savedMemory = prefs.getInt("memory_mb", 256)
+        memorySpinner.setSelection(listOf(256, 384, 512).indexOf(savedMemory).coerceAtLeast(0))
+        root.addView(memorySpinner)
+
+        root.addView(label("MACHINE PROFILE", 11f, blue, true).apply {
+            setPadding(0, dp(16), 0, dp(6))
+        })
+        val profile = label(
+            "Machine: QEMU virt\nGuest CPU: generic AArch64\nCPU cores: 1\nDisplay: serial console (planned)",
+            14f, white
+        )
+        panel(profile)
+        root.addView(profile)
+
+        root.addView(action("Save VM profile") {
+            val memory = listOf(256, 384, 512)[memorySpinner.selectedItemPosition]
+            prefs.edit().putInt("memory_mb", memory).apply()
+            details.text = "Saved profile: QEMU virt · AArch64 · 1 CPU · $memory MB"
+            Toast.makeText(this, "VM profile saved", Toast.LENGTH_SHORT).show()
+        }.apply { setPadding(dp(14), dp(12), dp(14), dp(12)) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+
+        details = label(runtimeReport(), 13f, muted)
+        panel(details)
+        root.addView(details, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(12)
+        })
+
+        root.addView(action("Check QEMU runtime") {
+            details.text = runtimeReport()
+        }.apply { setPadding(dp(14), dp(12), dp(14), dp(12)) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
+        root.addView(action("Start virtual machine") {
+            val kernel = prefs.getString("kernel_uri", null)
+            if (kernel.isNullOrBlank()) {
+                details.text = "Select a Linux kernel image first."
+            } else {
+                details.text = runtimeReport() +
+                    "\n\nVM launch is not available in this APK because the QEMU engine and launch adapter have not been integrated yet. Your selected files are only saved as document references."
+            }
+        }.apply { setPadding(dp(14), dp(12), dp(14), dp(12)) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
+        val warning = label(
+            "CURRENT BUILD LIMITS\nThis screen saves a guest configuration and document references. It does not execute a VM yet. QEMU's native Android runtime is not packaged in this build. The first guest target is Linux; this does not boot IPSW, XNU, iOS, or IPA apps. Do not import an IPSW here.",
+            13f, Color.rgb(255, 205, 145)
+        )
+        panel(warning)
+        root.addView(warning, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(18)
+        })
+        root.addView(action("Back to Kestrel") { finish() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+    }
+
+    private fun chooseFile(kind: String) {
+        pendingKind = kind
+        val request = if (kind == "kernel") kernelRequest else initrdRequest
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, request)
+    }
+
+    private fun displayName(uri: Uri): String {
+        var name = uri.lastPathSegment ?: "Selected file"
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) {
+                val index = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) name = it.getString(index) ?: name
+            }
+        }
+        return name
+    }
+
+    private fun kernelDescription(): String =
+        prefs.getString("kernel_name", null) ?: "No kernel selected"
+
+    private fun initrdDescription(): String =
+        prefs.getString("initrd_name", null) ?: "No initramfs selected"
+
+    private fun runtimeReport(): String {
+        val nativeDir = File(applicationInfo.nativeLibraryDir)
+        val engine = File(nativeDir, "libqemu-system-aarch64.so")
+        val abi = android.os.Build.SUPPORTED_ABIS.joinToString()
+        val memoryClass = (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass
+        return "HOST: ${android.os.Build.MODEL}\nABI: $abi\nApp memory class: $memoryClass MB\n" +
+            if (engine.exists()) {
+                "QEMU engine library detected, but the VM launch adapter is not connected."
+            } else {
+                "QEMU runtime: NOT FOUND in this APK."
+            }
+    }
+
+    @Deprecated("Deprecated in Android API; retained for document-picker compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) return
+        val kind = when (requestCode) {
+            kernelRequest -> "kernel"
+            initrdRequest -> "initrd"
+            else -> return
+        }
+        val uri = data.data!!
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {}
+        val name = displayName(uri)
+        prefs.edit()
+            .putString("${kind}_uri", uri.toString())
+            .putString("${kind}_name", name)
+            .apply()
+        render()
+        Toast.makeText(this, "$name selected", Toast.LENGTH_SHORT).show()
+    }
+}
