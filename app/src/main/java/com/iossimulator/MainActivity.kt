@@ -10,10 +10,17 @@ import android.content.pm.PackageManager
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 
 class MainActivity : Activity() {
     private val versions = listOf("iOS 15", "iOS 16", "iOS 17", "iOS 18", "iOS 26", "iOS 27")
     private var selected = "iOS 18"
+    private var firmwareTarget = "iOS 15"
+    private val firmwareTargets = listOf("iOS 15", "iOS 16", "iOS 17")
+    private val firmwarePrefs by lazy { getSharedPreferences("kestrel_firmware", MODE_PRIVATE) }
+    private val firmwarePickerRequest = 715
     private lateinit var root: LinearLayout
     private val white = Color.WHITE
     private val ink = Color.rgb(25, 28, 40)
@@ -100,6 +107,8 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         root.addView(button("Kestrel Kernel Lab") { showKestrelLab() },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        root.addView(button("Apple Firmware Manager · iOS 15–17") { showFirmwareManager() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         root.addView(text("This app simulates the iOS interface. It does not contain Apple's iOS firmware or run iPhone apps.", 12f, white)
             .apply { setPadding(0, dp(16), 0, 0) })
     }
@@ -177,6 +186,90 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
     }
 
+
+
+    private fun showFirmwareManager() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(26), dp(22), dp(24))
+            setBackgroundColor(Color.rgb(12, 20, 36))
+        }
+        val scroll = ScrollView(this).apply { addView(box) }
+        setContentView(scroll)
+        box.addView(text("Apple Firmware Manager", 26f, white, true))
+        box.addView(text("IPSW library · iOS 15, 16 and 17", 14f, Color.LTGRAY)
+            .apply { setPadding(0, dp(5), 0, dp(18)) })
+        box.addView(text("Choose the iOS generation this IPSW is intended for:", 14f, white))
+        val spinner = Spinner(this)
+        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, firmwareTargets)
+        spinner.setSelection(firmwareTargets.indexOf(firmwareTarget))
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                firmwareTarget = firmwareTargets[position]
+            }
+        }
+        box.addView(spinner)
+        box.addView(button("Import IPSW from device") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/octet-stream"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            startActivityForResult(intent, firmwarePickerRequest)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        box.addView(text("IMPORTED FIRMWARE RECORDS", 12f, Color.rgb(105, 190, 255), true)
+            .apply { setPadding(0, dp(22), 0, dp(8)) })
+        firmwareTargets.forEach { target ->
+            val name = firmwarePrefs.getString("$target.name", null)
+            val size = firmwarePrefs.getLong("$target.size", -1L)
+            val uri = firmwarePrefs.getString("$target.uri", null)
+            val sizeText = if (size >= 0) android.text.format.Formatter.formatFileSize(this, size) else "Size unavailable"
+            val details = if (name == null || uri == null) "$target\nNo IPSW selected"
+                else "$target\n$name\n$sizeText\nFile reference saved"
+            box.addView(text(details, 14f, white).apply {
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(31, 43, 68)); cornerRadius = dp(12).toFloat()
+                }
+            })
+        }
+        box.addView(text(
+            "IMPORTANT\nThis manager stores a reference to a user-selected IPSW using Android's document picker. It does not include, download, decrypt, modify, install, or boot Apple firmware. A filename and selected iOS generation do not prove device compatibility or Apple signature validity. Real execution is not implemented in Kestrel.",
+            13f, Color.rgb(255, 205, 145)
+        ).apply { setPadding(0, dp(18), 0, dp(18)) })
+        box.addView(button("Back to Home") { showHome() })
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != firmwarePickerRequest || resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {}
+        var displayName = uri.lastPathSegment ?: "Selected firmware file"
+        var size = -1L
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (nameIndex >= 0) displayName = cursor.getString(nameIndex) ?: displayName
+                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
+            }
+        }
+        if (!displayName.lowercase().endsWith(".ipsw")) {
+            Toast.makeText(this, "Selected file does not have an .ipsw extension", Toast.LENGTH_LONG).show()
+            return
+        }
+        firmwarePrefs.edit()
+            .putString("$firmwareTarget.name", displayName)
+            .putString("$firmwareTarget.uri", uri.toString())
+            .putLong("$firmwareTarget.size", size)
+            .apply()
+        Toast.makeText(this, "$firmwareTarget IPSW reference saved", Toast.LENGTH_LONG).show()
+        showFirmwareManager()
+    }
 
     private fun showKestrelLab() {
         val box = LinearLayout(this).apply {
