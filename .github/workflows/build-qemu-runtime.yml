@@ -1,0 +1,80 @@
+name: Build Kestrel Android QEMU runtime
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-qemu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Kestrel
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned GPL Android QEMU build recipe
+        uses: actions/checkout@v4
+        with:
+          repository: ExTV/Podroid
+          ref: 7f2fa7bbb66ffc23c1b77add95b19f4ab892d295
+          path: vendor/podroid-qemu
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build QEMU for Android ARM64 from source
+        run: |
+          docker buildx build \
+            --file vendor/podroid-qemu/Dockerfile \
+            --target final \
+            --build-arg QEMU_VERSION=11.1.2 \
+            --output type=local,dest=/tmp/kestrel-qemu-out \
+            vendor/podroid-qemu
+
+      - name: Verify Android QEMU artifacts
+        run: |
+          set -euo pipefail
+          test -s /tmp/kestrel-qemu-out/libqemu-system-aarch64.so
+          test -s /tmp/kestrel-qemu-out/libslirp.so
+          test -s /tmp/kestrel-qemu-out/libpodroid-launcher.so
+          python3 - <<'PY'
+          import pathlib, struct, sys
+          root = pathlib.Path("/tmp/kestrel-qemu-out")
+          for name in ("libqemu-system-aarch64.so", "libslirp.so", "libpodroid-launcher.so"):
+              p = root / name
+              data = p.read_bytes()
+              if data[:4] != b"\\x7fELF" or data[4] != 2 or data[5] != 1:
+                  raise SystemExit(f"{name}: not a little-endian ELF64 file")
+              machine = struct.unpack_from("<H", data, 18)[0]
+              if machine != 183:
+                  raise SystemExit(f"{name}: expected AArch64 ELF (183), got {machine}")
+              phoff = struct.unpack_from("<Q", data, 32)[0]
+              phentsize = struct.unpack_from("<H", data, 54)[0]
+              phnum = struct.unpack_from("<H", data, 56)[0]
+              for i in range(phnum):
+                  off = phoff + i * phentsize
+                  p_type = struct.unpack_from("<I", data, off)[0]
+                  if p_type == 1:
+                      align = struct.unpack_from("<Q", data, off + 48)[0]
+                      if align < 16384:
+                          raise SystemExit(f"{name}: PT_LOAD alignment {align} is below 16 KiB")
+              print(f"verified {name}: AArch64 ELF64, 16 KiB PT_LOAD alignment")
+          PY
+          mkdir -p /tmp/kestrel-qemu-package
+          cp /tmp/kestrel-qemu-out/libqemu-system-aarch64.so /tmp/kestrel-qemu-package/
+          cp /tmp/kestrel-qemu-out/libslirp.so /tmp/kestrel-qemu-package/
+          cp /tmp/kestrel-qemu-out/libpodroid-launcher.so /tmp/kestrel-qemu-package/
+          cp native/qemu/THIRD_PARTY_NOTICES.md /tmp/kestrel-qemu-package/
+          printf 'QEMU_VERSION=11.1.2\\nPODROID_BUILD_RECIPE_COMMIT=7f2fa7bbb66ffc23c1b77add95b19f4ab892d295\\n' > /tmp/kestrel-qemu-package/BUILD_INFO.txt
+          cd /tmp/kestrel-qemu-package
+          zip -9 -r /tmp/kestrel-qemu-runtime-arm64-v8a.zip .
+
+      - name: Upload unbundled QEMU runtime artifact for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: kestrel-qemu-runtime-arm64-v8a
+          path: /tmp/kestrel-qemu-runtime-arm64-v8a.zip
+          if-no-files-found: error
+          retention-days: 30
