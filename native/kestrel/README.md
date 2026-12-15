@@ -18,15 +18,16 @@ This C++20 core currently models a small subset of kernel-style primitives:
 - It does not implement Apple's XNU ABI, Mach traps, IOKit, launchd, dyld, code signing, or sandboxing.
 - It does not load or decrypt Apple firmware or applications.
 - It does not provide GPU translation or hardware passthrough.
-- The current prototype is not yet linked into the Android APK.
+- The native compatibility prototype is linked into the Android APK through JNI.
 
 ## Planned engineering sequence
 
 1. Stabilize and test the task, memory, IPC, and syscall abstractions.
-2. Add an Android NDK/JNI bridge and report actual host ARM64 capabilities.
-3. Define a documented, testable compatibility subset before implementing any Darwin-facing interfaces.
-4. Evaluate integration with a legally obtained, compatible guest userspace and compare against the upstream iDroid architecture.
-5. Treat each iOS release as a separate compatibility target; selecting a version in the UI is not evidence that its ABI is supported.
+2. Maintain the Android NDK/JNI bridge and report actual host ARM64 capabilities.
+3. Inspect user-selected IPSW ZIP structure with strict entry and decompression limits; do not extract or execute firmware.
+4. Build a separate, bootable experimental ARM64 research kernel under QEMU before attempting any Darwin-facing compatibility work.
+5. Evaluate integration with a legally obtained, compatible guest userspace and compare against upstream projects.
+6. Treat each iOS release as a separate compatibility target; selecting a version in the UI is not evidence that its ABI is supported.
 
 The upstream iDroid project is a reference, not code copied into this prototype. Any future reuse must follow its GPL-3.0 license and contributor requirements. No Apple firmware or proprietary binaries are included.
 
@@ -37,3 +38,10 @@ cmake -S . -B build
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
+
+
+## Kestrel v0.2 Android milestone
+
+The Android app includes a bounded IPSW archive inspector. It scans a limited amount of ZIP content and reports selected manifest / boot-related paths when found. It is a partial structural inspection only: it does not authenticate, decrypt, extract, install, or boot Apple firmware.
+
+The QEMU ARM64 screen remains a capability / research report. QEMU is not bundled and no guest kernel is booted by this milestone. The next engineering target is an independent minimal ARM64 kernel that can be built and tested in QEMU; that would still be separate from Apple's XNU kernel.
