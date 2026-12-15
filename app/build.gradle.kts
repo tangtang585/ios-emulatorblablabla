@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.iossimulator"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.iossimulator"
@@ -13,6 +14,10 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        externalNativeBuild {
+            cmake { cppFlags += listOf("-std=c++20") }
+        }
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     compileOptions {
@@ -31,14 +36,4 @@ android {
         }
     }
 
-    defaultConfig {
-        externalNativeBuild {
-            cmake {
-                cppFlags += listOf("-std=c++20")
-            }
-        }
-        ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
-        }
-    }
 }
