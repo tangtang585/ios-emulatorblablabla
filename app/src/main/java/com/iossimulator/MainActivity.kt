@@ -14,6 +14,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.util.zip.ZipInputStream
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : Activity() {
     private val versions = listOf("iOS 15", "iOS 16", "iOS 17", "iOS 18", "iOS 26", "iOS 27")
@@ -108,7 +111,9 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         root.addView(button("Kestrel Kernel Lab") { showKestrelLab() },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        root.addView(button("Apple Firmware Manager · iOS 15–17") { showFirmwareManager() },
+        root.addView(button("Apple Firmware Manager · Local IPSW") { showFirmwareManager() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        root.addView(button("Kestrel Live Firmware Catalogue · iOS 26/27") { showFirmwareCatalog() },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         root.addView(text("This app simulates the iOS interface. It does not contain Apple's iOS firmware or run iPhone apps.", 12f, white)
             .apply { setPadding(0, dp(16), 0, 0) })
@@ -358,6 +363,112 @@ class MainActivity : Activity() {
             .apply()
         Toast.makeText(this, "$firmwareTarget IPSW reference saved", Toast.LENGTH_LONG).show()
         showFirmwareManager()
+    }
+
+
+    private data class FirmwareRow(val version: String, val build: String, val signed: Boolean, val size: Long, val url: String)
+
+    private fun showFirmwareCatalog() {
+        val devices = listOf("iPhone 11 · iPhone12,1", "iPhone 12 · iPhone13,2", "iPhone 13 · iPhone14,5")
+        val identifiers = listOf("iPhone12,1", "iPhone13,2", "iPhone14,5")
+        val osTargets = listOf("iOS 26", "iOS 27")
+        var selectedDevice = 0
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(24))
+            setBackgroundColor(Color.rgb(12, 20, 36))
+        }
+        val scroll = ScrollView(this).apply { addView(box) }
+        setContentView(scroll)
+        box.addView(text("Kestrel Firmware Catalogue", 25f, white, true))
+        box.addView(text("Live device-specific IPSW.me metadata · iOS 26 / 27", 14f, Color.LTGRAY)
+            .apply { setPadding(0, dp(6), 0, dp(16)) })
+        box.addView(text("REFERENCE IPHONE", 12f, Color.rgb(105, 190, 255), true))
+        val deviceSpinner = Spinner(this)
+        deviceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, devices)
+        deviceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { selectedDevice = position }
+        }
+        box.addView(deviceSpinner)
+        box.addView(text("TARGET IOS GENERATION", 12f, Color.rgb(105, 190, 255), true)
+            .apply { setPadding(0, dp(16), 0, dp(6)) })
+        val osSpinner = Spinner(this)
+        osSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, osTargets)
+        box.addView(osSpinner)
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(results)
+        box.addView(button("Check signed firmware") {
+            val identifier = identifiers[selectedDevice]
+            val targetVersion = osTargets[osSpinner.selectedItemPosition].removePrefix("iOS ")
+            results.removeAllViews()
+            results.addView(text("Checking IPSW.me catalogue for $identifier…", 14f, Color.LTGRAY)
+                .apply { setPadding(0, dp(14), 0, dp(14)) })
+            Thread {
+                var rows = emptyList<FirmwareRow>()
+                var error: String? = null
+                try {
+                    val endpoint = "https://api.ipsw.me/v4/device/$identifier?type=ipsw"
+                    val connection = URL(endpoint).openConnection() as HttpURLConnection
+                    try {
+                        connection.requestMethod = "GET"
+                        connection.connectTimeout = 12000
+                        connection.readTimeout = 15000
+                        connection.setRequestProperty("Accept", "application/json")
+                        if (connection.responseCode !in 200..299) throw IllegalStateException("Catalogue HTTP " + connection.responseCode)
+                        val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                        if (json.optString("identifier") != identifier) throw IllegalStateException("Device identifier mismatch")
+                        val array = json.optJSONArray("firmwares") ?: throw IllegalStateException("Firmware list missing")
+                        val found = mutableListOf<FirmwareRow>()
+                        for (i in 0 until array.length()) {
+                            val item = array.optJSONObject(i) ?: continue
+                            val version = item.optString("version", "")
+                            if (version != targetVersion && !version.startsWith("$targetVersion.")) continue
+                            val url = item.optString("url", "")
+                            if (!url.startsWith("https://updates.cdn-apple.com/")) continue
+                            found.add(FirmwareRow(version, item.optString("buildid", "Unknown"),
+                                item.optBoolean("signed", false), item.optLong("filesize", -1L), url))
+                        }
+                        rows = found.sortedWith(compareByDescending<FirmwareRow> { it.signed }.thenByDescending { it.version })
+                    } finally { connection.disconnect() }
+                } catch (e: Exception) { error = e.message ?: e.javaClass.simpleName }
+                runOnUiThread {
+                    results.removeAllViews()
+                    if (error != null) {
+                        results.addView(text("Catalogue check failed: $error", 14f, Color.rgb(255, 170, 150))
+                            .apply { setPadding(0, dp(12), 0, dp(12)) })
+                    } else if (rows.isEmpty()) {
+                        results.addView(text("No iOS $targetVersion IPSW entries were returned for $identifier.", 14f, white)
+                            .apply { setPadding(0, dp(12), 0, dp(12)) })
+                    } else {
+                        results.addView(text("Results for $identifier · iOS $targetVersion. Signing status is catalogue-reported and may be stale; recheck before any restore.",
+                            13f, Color.LTGRAY).apply { setPadding(0, dp(12), 0, dp(10)) })
+                        rows.forEach { row ->
+                            val card = LinearLayout(this).apply {
+                                orientation = LinearLayout.VERTICAL
+                                setPadding(dp(14), dp(12), dp(14), dp(12))
+                                background = GradientDrawable().apply { setColor(Color.rgb(31, 43, 68)); cornerRadius = dp(12).toFloat() }
+                            }
+                            card.addView(text("iOS ${row.version} · ${row.build}", 16f, white, true))
+                            val sizeText = if (row.size > 0) android.text.format.Formatter.formatFileSize(this, row.size) else "Size unavailable"
+                            card.addView(text((if (row.signed) "Reported signed" else "Not signed") + " · $sizeText",
+                                13f, if (row.signed) Color.rgb(100, 230, 160) else Color.rgb(255, 170, 150))
+                                .apply { setPadding(0, dp(5), 0, dp(8)) })
+                            if (row.signed) card.addView(button("Open Apple-hosted IPSW link") {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(row.url)))
+                            })
+                            results.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+                        }
+                    }
+                }
+            }.start()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        box.addView(text("LIMITS\nThis catalogue reads metadata from the public IPSW.me v4 API. It displays entries reported as signed and opens the Apple CDN URL externally. It does not download firmware inside Kestrel, verify restore authorization with Apple's TSS server, decrypt firmware, or boot iOS. The iPhone profiles are catalogue targets only, not proof of hardware emulation.",
+            13f, Color.rgb(255, 205, 145)).apply { setPadding(0, dp(18), 0, dp(18)) })
+        box.addView(button("Open IPSW.me website") {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://ipsw.me/")))
+        })
+        box.addView(button("Back to Home") { showHome() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
     }
 
     private fun showKestrelLab() {
