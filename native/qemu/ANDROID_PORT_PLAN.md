@@ -18,6 +18,19 @@ A successful Linux boot proves only that the QEMU host port and generic ARM64 ma
 - Do not assume KVM is available to an ordinary Android app. Start with TCG/software translation and measure it.
 - Do not assume Vulkan support means an iOS-compatible GPU driver exists.
 
+## Current implementation status
+
+- The Android app has a generic QEMU `virt` setup screen, host diagnostics,
+  user-selected Linux kernel/initramfs document references, and automatic
+  conservative guest RAM selection.
+- A manual GitHub Actions workflow now builds an Android ARM64 QEMU runtime
+  from source using a pinned GPL-2.0 Android build recipe. It validates the
+  ELF architecture and 16 KiB load-segment alignment and uploads the result
+  as an inspection artifact.
+- The runtime is not yet included in the APK, and the app does not yet launch
+  a VM. The build artifact must be verified before runtime packaging and
+  process lifecycle work begin.
+
 ## Staged implementation
 
 1. **Host feasibility probe:** report ABI, Android API, memory class/available RAM, storage, CPU features exposed to the app, and supported graphics APIs. Treat missing or inaccessible fields as unknown, not as unsupported hardware.
