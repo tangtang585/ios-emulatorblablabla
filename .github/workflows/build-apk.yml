@@ -1,6 +1,11 @@
 name: Build Android APK
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to publish (default: kestrel-v0.2.0)"
+        required: false
+        default: "kestrel-v0.2.0"
   push:
     branches: [main, kestrel-kernel-prototype]
 permissions:
@@ -32,15 +37,15 @@ jobs:
         if: github.ref == 'refs/heads/kestrel-kernel-prototype'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: kestrel-v0.1.0
-          name: Kestrel Android Prototype v0.1
+          tag_name: ${{ github.event.inputs.release_tag || 'kestrel-v0.2.0' }}
+          name: Kestrel Android Prototype v0.2
           target_commitish: kestrel-kernel-prototype
           body: |
-            First Android JNI-connected Kestrel prototype.
+            Kestrel v0.2 Android research prototype.
 
-            Includes a native C++ library, Android JNI bridge, and Kestrel Kernel Lab self-test for task creation, virtual-memory read/write, and message-queue IPC.
+            Includes the native C++ runtime and Android JNI bridge, kernel primitive self-tests, and a bounded IPSW ZIP-structure inspector that reports recognized manifest and boot-related paths without extracting firmware.
 
-            **Important:** This is an experimental native compatibility-layer prototype, not a bootable iOS system or a complete iOS/XNU emulator. It does not run iOS firmware or IPA apps.
+            **Important:** This is not Apple's XNU kernel and does not boot iOS, install or decrypt IPSW firmware, verify Apple signatures, or run IPA apps. The IPSW inspector is a partial archive-structure check only.
           files: app/build/outputs/apk/debug/app-debug.apk
           draft: false
           prerelease: true
