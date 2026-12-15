@@ -45,51 +45,48 @@ class MainActivity : Activity() {
         }
     private fun button(label: String, action: () -> Unit): TextView =
         text(label, 15f, white, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(13), dp(16), dp(13))
-            background = GradientDrawable().apply { setColor(blue); cornerRadius = dp(16).toFloat() }
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(35, 43, 58))
+                setStroke(dp(1), Color.rgb(65, 77, 96))
+                cornerRadius = dp(8).toFloat()
+            }
             setOnClickListener { action() }
         }
 
     private fun showHome() {
+        window.statusBarColor = Color.rgb(16, 20, 27)
+        window.navigationBarColor = Color.rgb(16, 20, 27)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(24), dp(22), dp(20))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(30,70,145), Color.rgb(105,87,185), Color.rgb(238,139,169)))
+            setPadding(dp(18), dp(22), dp(18), dp(24))
+            setBackgroundColor(Color.rgb(16, 20, 27))
         }
         val scroll = ScrollView(this).apply { addView(root) }
         setContentView(scroll)
-        root.addView(text("9:41                                      ●  ●  ▰", 15f, white, true))
-        root.addView(text("Tuesday, December 15", 16f, white).apply { setPadding(0, dp(30), 0, dp(4)) })
-        root.addView(text("Welcome to your\niPhone experience.", 30f, white, true).apply { setPadding(0, 0, 0, dp(24)) })
-        root.addView(text("SIMULATED DEVICE", 11f, white, true))
-        root.addView(text("$selected  •  Preview mode", 19f, white, true).apply { setPadding(0, dp(5), 0, dp(16)) })
-        val grid = GridLayout(this).apply { columnCount = 3 }
-        val names = listOf("Phone", "Messages", "Photos", "Camera", "Safari", "Music", "Settings", "Calendar", "Clock")
-        val symbols = listOf("☎", "●", "▧", "◉", "◎", "♫", "⚙", "▦", "◷")
-        names.forEachIndexed { i, name ->
-            val tile = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(dp(4), dp(12), dp(4), dp(12))
-                setOnClickListener { openApp(name) }
+
+        root.addView(text("KESTREL", 13f, Color.rgb(130, 170, 225), true))
+        root.addView(text("iOS research environment", 25f, white, true)
+            .apply { setPadding(0, dp(5), 0, dp(4)) })
+        root.addView(text("Version 0.3 · BIG FIRMWARE UPDATE", 12f, Color.LTGRAY)
+            .apply { setPadding(0, 0, 0, dp(22)) })
+
+        val device = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(27, 33, 43))
+                setStroke(dp(1), Color.rgb(52, 63, 79))
+                cornerRadius = dp(8).toFloat()
             }
-            val glyph = text(symbols[i], 27f, white, true).apply {
-                gravity = Gravity.CENTER
-                background = GradientDrawable().apply {
-                    setColor(intArrayOf(0xff27a4e8.toInt(),0xff35b875.toInt(),0xffe47d9c.toInt(),0xff515c72.toInt())[i%4])
-                    cornerRadius = dp(15).toFloat()
-                }
-                layoutParams = LinearLayout.LayoutParams(dp(58), dp(58))
-            }
-            tile.addView(glyph)
-            tile.addView(text(name, 12f, white).apply { setPadding(0, dp(5), 0, 0) })
-            grid.addView(tile, GridLayout.LayoutParams().apply {
-                width = 0; height = dp(100); columnSpec = GridLayout.spec(i/3, 1f)
-            })
         }
-        root.addView(grid)
-        root.addView(text("Choose system version", 18f, white, true).apply { setPadding(0, dp(18), 0, dp(10)) })
+        device.addView(text("SIMULATOR PROFILE", 11f, Color.LTGRAY, true))
+        device.addView(text("$selected · Preview only", 17f, white, true)
+            .apply { setPadding(0, dp(5), 0, 0) })
+        root.addView(device, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
+
+        root.addView(text("SYSTEM VERSION", 11f, Color.rgb(130, 170, 225), true))
         val spinner = Spinner(this)
         spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, versions)
         spinner.setSelection(versions.indexOf(selected))
@@ -97,26 +94,48 @@ class MainActivity : Activity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 selected = versions[position]
-                Toast.makeText(this@MainActivity, "$selected preview selected", Toast.LENGTH_SHORT).show()
             }
         }
-        root.addView(spinner)
-        root.addView(button("Open Control Center") { showControlCenter() },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        root.addView(button("Experimental iOS execution") { showExperimental() },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        root.addView(button("iDroid Runtime Lab") { showIDroidLab() },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        root.addView(button("QEMU ARM64 Lab") { showQemuLab() },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        root.addView(button("Kestrel Kernel Lab") { showKestrelLab() },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        root.addView(button("Apple Firmware Manager · Local IPSW") { showFirmwareManager() },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        root.addView(button("Kestrel Live Firmware Catalogue · iOS 26/27") { showFirmwareCatalog() },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        root.addView(text("This app simulates the iOS interface. It does not contain Apple's iOS firmware or run iPhone apps.", 12f, white)
-            .apply { setPadding(0, dp(16), 0, 0) })
+        root.addView(spinner, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
+
+        fun section(title: String) {
+            root.addView(text(title, 11f, Color.rgb(130, 170, 225), true)
+                .apply { setPadding(0, dp(13), 0, dp(8)) })
+        }
+        fun item(label: String, description: String, action: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(27, 33, 43))
+                    setStroke(dp(1), Color.rgb(52, 63, 79))
+                    cornerRadius = dp(8).toFloat()
+                }
+                setOnClickListener { action() }
+            }
+            row.addView(text(label, 15f, white, true))
+            row.addView(text(description, 12f, Color.LTGRAY)
+                .apply { setPadding(0, dp(4), 0, 0) })
+            root.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+
+        section("SIMULATOR")
+        item("iOS interface preview", "Home screen and basic app mockups") { showControlCenter() }
+        item("Experimental execution", "Execution support is not available yet") { showExperimental() }
+
+        section("RUNTIME & RESEARCH")
+        item("iDroid runtime information", "Host compatibility and upstream project") { showIDroidLab() }
+        item("QEMU ARM64", "Virtualization research status") { showQemuLab() }
+        item("Kestrel kernel lab", "Native C++ and JNI self-test") { showKestrelLab() }
+
+        section("APPLE FIRMWARE")
+        item("Firmware catalogue", "iPhone 11 / 12 / 13 · iOS 26 / 27") { showFirmwareCatalog() }
+        item("Local IPSW manager", "Import and inspect a firmware archive") { showFirmwareManager() }
+
+        root.addView(text(
+            "Kestrel is a research prototype. Firmware catalogue entries and signing status do not mean iOS can boot in this app.",
+            12f, Color.LTGRAY
+        ).apply { setPadding(0, dp(16), 0, 0) })
     }
 
     private fun openApp(name: String) {
