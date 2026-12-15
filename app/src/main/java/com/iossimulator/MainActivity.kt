@@ -170,48 +170,8 @@ class MainActivity : Activity() {
     }
 
     private fun showQemuLab() {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(26), dp(22), dp(24))
-            setBackgroundColor(Color.rgb(12, 20, 36))
-        }
-        val scroll = ScrollView(this).apply { addView(box) }
-        setContentView(scroll)
-        box.addView(text("QEMU ARM64 Lab", 27f, white, true))
-        box.addView(text("Experimental virtualization research", 14f, Color.LTGRAY)
-            .apply { setPadding(0, dp(5), 0, dp(18)) })
-        box.addView(text("DEVICE REPORT", 12f, Color.rgb(105, 190, 255), true))
-        box.addView(text(
-            "Android: \${android.os.Build.VERSION.RELEASE} (API \${android.os.Build.VERSION.SDK_INT})\n" +
-            "Supported ABI: \${android.os.Build.SUPPORTED_ABIS.joinToString()}\n" +
-            "App memory class: \${(getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass} MB\n" +
-            "CPU virtualization: not verified by this app\n" +
-            "QEMU runtime: not bundled\n" +
-            "GPU passthrough: unavailable / not verified",
-            15f, white
-        ).apply { setPadding(0, dp(10), 0, dp(20)) })
-        box.addView(text("VM PROFILE", 12f, Color.rgb(105, 190, 255), true))
-        box.addView(text(
-            "Target: generic AArch64 Linux guest\n" +
-            "Machine: QEMU virt (planned profile)\n" +
-            "Display: software or host-supported virtual display\n" +
-            "Acceleration: only if the host runtime and device support it",
-            15f, white
-        ).apply { setPadding(0, dp(10), 0, dp(20)) })
-        box.addView(text(
-            "IMPORTANT\nA QEMU ARM64 virtual machine is not an iPhone. This screen does not boot iOS, install Apple firmware, run IPA apps, or provide an Adreno-to-iOS GPU driver. QEMU itself and a compatible guest image are not included in this APK.",
-            14f, Color.rgb(255, 205, 145)
-        ).apply {
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            setBackground(GradientDrawable().apply {
-                setColor(Color.rgb(48, 39, 35)); cornerRadius = dp(14).toFloat()
-            })
-        })
-        box.addView(button("Back to Home") { showHome() },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+        startActivity(Intent(this, QemuVmActivity::class.java))
     }
-
-
 
     private fun showFirmwareManager() {
         val box = LinearLayout(this).apply {
