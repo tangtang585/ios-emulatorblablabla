@@ -23,13 +23,15 @@ A successful Linux boot proves only that the QEMU host port and generic ARM64 ma
 - The Android app has a generic QEMU `virt` setup screen, host diagnostics,
   user-selected Linux kernel/initramfs document references, and automatic
   conservative guest RAM selection.
-- A manual GitHub Actions workflow now builds an Android ARM64 QEMU runtime
-  from source using a pinned GPL-2.0 Android build recipe. It validates the
-  ELF architecture and 16 KiB load-segment alignment and uploads the result
-  as an inspection artifact.
-- The runtime is not yet included in the APK, and the app does not yet launch
-  a VM. The build artifact must be verified before runtime packaging and
-  process lifecycle work begin.
+- The GitHub Actions workflow builds an Android ARM64 QEMU runtime from
+  source using a pinned GPL-2.0 Android build recipe. It unpacks the recipe's
+  nested archive, validates AArch64 ELF files and 16 KiB load-segment
+  alignment, then packages the libraries into an integrated debug APK.
+- The Android app's QEMU screen invokes the packaged launcher with a generic
+  AArch64 `virt` machine, TCG single-thread mode, a user-selected Linux
+  kernel, optional initramfs, bounded guest RAM, serial output and a Stop
+  control. Runtime launch and actual guest boot still require on-device tests
+  with a compatible ARM64 Linux kernel/initramfs.
 
 ## Staged implementation
 
