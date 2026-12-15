@@ -70,7 +70,7 @@ jobs:
           cp /tmp/kestrel-qemu-unpacked/libqemu-system-aarch64.so /tmp/kestrel-qemu-package/
           cp /tmp/kestrel-qemu-unpacked/libslirp.so /tmp/kestrel-qemu-package/
           cp /tmp/kestrel-qemu-unpacked/libpodroid-launcher.so /tmp/kestrel-qemu-package/
-          cp /tmp/kestrel-qemu-unpacked/BUILD_INFO.txt /tmp/kestrel-qemu-package/
+          printf "QEMU Android ARM64 runtime\nSource: ExTV/Podroid pinned commit 7f2fa7bbb66ffc23c1b77add95b19f4ab892d295\nQEMU version: 11.1.2\n" > /tmp/kestrel-qemu-package/BUILD_INFO.txt
           cd /tmp/kestrel-qemu-package
           zip -9 -r /tmp/kestrel-qemu-runtime-arm64-v8a.zip .
 
