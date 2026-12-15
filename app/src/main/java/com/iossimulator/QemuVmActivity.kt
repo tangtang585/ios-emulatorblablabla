@@ -256,7 +256,7 @@ class QemuVmActivity : Activity() {
                 .filter { it.startsWith("Hardware") || it.startsWith("model name") || it.startsWith("Processor") }
                 .distinct()
                 .take(3)
-                .joinToString("\\n")
+                .joinToString("\n")
                 .ifBlank { "CPU details: not exposed by Android" }
         } catch (_: Exception) {
             "CPU details: not readable"
