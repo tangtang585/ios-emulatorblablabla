@@ -81,11 +81,11 @@ class QemuVmActivity : Activity() {
             setPadding(0, dp(5), 0, dp(5))
         })
         root.addView(label(
-            "Prepare a generic AArch64 Linux guest for the first QEMU milestone. This is not an iPhone machine.",
+            "Boot the bundled ARM64 Linux test guest first. This validates QEMU on Android; it is not an iPhone machine or iOS emulator.",
             13f, muted
         ).apply { setPadding(0, 0, 0, dp(18)) })
 
-        root.addView(label("GUEST KERNEL", 11f, blue, true))
+        root.addView(label("GUEST KERNEL (OPTIONAL OVERRIDE)", 11f, blue, true))
         root.addView(action("Choose Linux kernel image") { chooseFile("kernel") }.apply {
             setPadding(dp(14), dp(12), dp(14), dp(12))
         })
@@ -183,7 +183,7 @@ class QemuVmActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
         val warning = label(
-            "CURRENT BUILD LIMITS\nThis screen saves a guest configuration and document references. It does not execute a VM yet. QEMU's native Android runtime is not packaged in this build. The first guest target is Linux; this does not boot IPSW, XNU, iOS, or IPA apps. Do not import an IPSW here.",
+            "CURRENT BUILD LIMITS\nThis APK includes QEMU and a bundled ARM64 Linux test guest. Starting it attempts a real generic QEMU virt boot; success must still be verified on your Android device. This is not iPhone hardware emulation and does not boot IPSW, XNU, iOS, or IPA apps. Do not select an IPSW as a Linux kernel.",
             13f, Color.rgb(255, 205, 145)
         )
         panel(warning)
@@ -196,6 +196,17 @@ class QemuVmActivity : Activity() {
 
     private fun appendConsole(message: String) {
         runOnUiThread { runtimeLog.text = (runtimeLog.text.toString() + "\n" + message).takeLast(12000) }
+    }
+
+    private fun copyGuestAsset(assetName: String, fileName: String): File {
+        val destination = File(filesDir, fileName)
+        assets.open("qemu/$assetName").use { source ->
+            destination.outputStream().use { sink -> source.copyTo(sink) }
+        }
+        if (!destination.isFile || destination.length() == 0L) {
+            throw IllegalStateException("Bundled guest asset $assetName is missing or empty.")
+        }
+        return destination
     }
 
     private fun copyGuestDocument(uriText: String, fileName: String): File {
@@ -215,14 +226,22 @@ class QemuVmActivity : Activity() {
         val slirp = File(applicationInfo.nativeLibraryDir, "libslirp.so")
         if (!launcher.isFile || !qemu.isFile || !slirp.isFile) { details.text = "QEMU runtime is missing from this APK."; return }
         val kernelUri = prefs.getString("kernel_uri", null)
-        if (kernelUri.isNullOrBlank()) { details.text = "Choose an ARM64 Linux kernel first. IPSW is not a Linux kernel."; return }
         val memoryMb = if (memorySpinner.selectedItemPosition == 0) recommendedGuestRamMb() else listOf(128, 256, 384, 512)[memorySpinner.selectedItemPosition - 1]
         runtimeLog.text = "Preparing guest files and starting QEMU…"
         details.text = "QEMU startup requested · AArch64 virt · " + memoryMb + " MB RAM"
         Thread {
             try {
-                val kernel = copyGuestDocument(kernelUri, "kestrel-guest-kernel")
+                val kernel = if (kernelUri.isNullOrBlank()) {
+                    copyGuestAsset("vmlinuz-virt", "kestrel-guest-kernel")
+                } else {
+                    copyGuestDocument(kernelUri, "kestrel-guest-kernel")
+                }
                 val initrdUri = prefs.getString("initrd_uri", null)
+                val initrd = if (initrdUri.isNullOrBlank()) {
+                    copyGuestAsset("initrd.img", "kestrel-guest-initramfs")
+                } else {
+                    copyGuestDocument(initrdUri, "kestrel-guest-initramfs")
+                }
                 val command = mutableListOf(
                     launcher.absolutePath, qemu.absolutePath, "-machine", "virt",
                     "-accel", "tcg,thread=single", "-cpu", "cortex-a57", "-smp", "1",
@@ -230,10 +249,7 @@ class QemuVmActivity : Activity() {
                     "-monitor", "none", "-kernel", kernel.absolutePath,
                     "-append", "console=ttyAMA0,115200 panic=-1"
                 )
-                if (!initrdUri.isNullOrBlank()) {
-                    val initrd = copyGuestDocument(initrdUri, "kestrel-guest-initramfs")
-                    command.addAll(listOf("-initrd", initrd.absolutePath))
-                }
+                command.addAll(listOf("-initrd", initrd.absolutePath))
                 val process = ProcessBuilder(command).directory(filesDir).redirectErrorStream(true).start()
                 qemuProcess = process
                 appendConsole("QEMU process started. Waiting for serial output…")
@@ -287,10 +303,10 @@ class QemuVmActivity : Activity() {
     }
 
     private fun kernelDescription(): String =
-        prefs.getString("kernel_name", null) ?: "No kernel selected"
+        prefs.getString("kernel_name", null) ?: "Bundled ARM64 Linux kernel will be used"
 
     private fun initrdDescription(): String =
-        prefs.getString("initrd_name", null) ?: "No initramfs selected"
+        prefs.getString("initrd_name", null) ?: "Bundled Linux initramfs will be used"
 
     private fun recommendedGuestRamMb(): Int {
         val manager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
@@ -338,7 +354,7 @@ class QemuVmActivity : Activity() {
         val soc = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else "not exposed by this Android version"
         return "ANDROID HOST\nModel: ${Build.MODEL}\nManufacturer: ${Build.MANUFACTURER}\nSoC: $soc\nHardware: ${Build.HARDWARE}\nABI: $abi\nCPU cores exposed: ${Runtime.getRuntime().availableProcessors()}\n$cpuLines\nApp memory class: $memoryClass MB\nAvailable RAM: ${memory.availMem / (1024L * 1024L)} MB\nFree app-storage volume: $freeStorageMb MB\n${memoryRecommendation()}\n\niPHONE RESEARCH TARGET\niPhone 11 (iPhone12,1), A13 Bionic — research profile only; no iPhone hardware model exists in this build.\n\n" +
             if (engine.exists()) {
-                if (File(nativeDir, "libpodroid-launcher.so").exists() && File(nativeDir, "libslirp.so").exists()) "QEMU engine, launcher and networking library detected. A Linux guest kernel is still required." else "QEMU runtime is incomplete: required libraries are missing."
+                if (File(nativeDir, "libpodroid-launcher.so").exists() && File(nativeDir, "libslirp.so").exists()) "QEMU engine, launcher, networking library and bundled Linux guest are present. Ready for an on-device boot test." else "QEMU runtime is incomplete: required libraries are missing."
             } else {
                 "QEMU runtime: NOT FOUND in this APK."
             }
