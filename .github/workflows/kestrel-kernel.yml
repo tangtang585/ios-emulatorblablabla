@@ -1,0 +1,22 @@
+name: Kestrel kernel prototype
+on:
+  push:
+    branches: [kestrel-kernel-prototype]
+    paths:
+      - "native/kestrel/**"
+      - ".github/workflows/kestrel-kernel.yml"
+  pull_request:
+    paths:
+      - "native/kestrel/**"
+      - ".github/workflows/kestrel-kernel.yml"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S native/kestrel -B native/kestrel/build
+      - name: Build
+        run: cmake --build native/kestrel/build --parallel 2
+      - name: Test
+        run: ctest --test-dir native/kestrel/build --output-on-failure
