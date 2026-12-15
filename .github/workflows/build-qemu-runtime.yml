@@ -45,7 +45,7 @@ jobs:
           for name in ("libqemu-system-aarch64.so", "libslirp.so", "libpodroid-launcher.so"):
               p = root / name
               data = p.read_bytes()
-              if data[:4] != b"\\x7fELF" or data[4] != 2 or data[5] != 1:
+              if data[:4] != bytes((0x7f, 0x45, 0x4c, 0x46)) or data[4] != 2 or data[5] != 1:
                   raise SystemExit(f"{name}: not a little-endian ELF64 file")
               machine = struct.unpack_from("<H", data, 18)[0]
               if machine != 183:
@@ -67,7 +67,7 @@ jobs:
           cp /tmp/kestrel-qemu-out/libslirp.so /tmp/kestrel-qemu-package/
           cp /tmp/kestrel-qemu-out/libpodroid-launcher.so /tmp/kestrel-qemu-package/
           cp native/qemu/THIRD_PARTY_NOTICES.md /tmp/kestrel-qemu-package/
-          printf 'QEMU_VERSION=11.1.2\\nPODROID_BUILD_RECIPE_COMMIT=7f2fa7bbb66ffc23c1b77add95b19f4ab892d295\\n' > /tmp/kestrel-qemu-package/BUILD_INFO.txt
+          printf '%s\n' 'QEMU_VERSION=11.1.2' 'PODROID_BUILD_RECIPE_COMMIT=7f2fa7bbb66ffc23c1b77add95b19f4ab892d295' > /tmp/kestrel-qemu-package/BUILD_INFO.txt
           cd /tmp/kestrel-qemu-package
           zip -9 -r /tmp/kestrel-qemu-runtime-arm64-v8a.zip .
 
