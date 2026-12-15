@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, kestrel-kernel-prototype]
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,3 +28,19 @@ jobs:
           name: ios-emulator-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Publish Kestrel prototype release
+        if: github.ref == 'refs/heads/kestrel-kernel-prototype'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kestrel-v0.1.0
+          name: Kestrel Android Prototype v0.1
+          target_commitish: kestrel-kernel-prototype
+          body: |
+            First Android JNI-connected Kestrel prototype.
+
+            Includes a native C++ library, Android JNI bridge, and Kestrel Kernel Lab self-test for task creation, virtual-memory read/write, and message-queue IPC.
+
+            **Important:** This is an experimental native compatibility-layer prototype, not a bootable iOS system or a complete iOS/XNU emulator. It does not run iOS firmware or IPA apps.
+          files: app/build/outputs/apk/debug/app-debug.apk
+          draft: false
+          prerelease: true
