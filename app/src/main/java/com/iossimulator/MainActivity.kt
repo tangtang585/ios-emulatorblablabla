@@ -15,6 +15,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import java.util.zip.ZipInputStream
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -346,12 +347,10 @@ class MainActivity : Activity() {
 
 
     private data class FirmwareRow(val version: String, val build: String, val signed: Boolean, val size: Long, val url: String)
+    private data class FirmwareDevice(val name: String, val identifier: String)
 
     private fun showFirmwareCatalog() {
-        val devices = listOf("iPhone 11 · iPhone12,1", "iPhone 12 · iPhone13,2", "iPhone 13 · iPhone14,5")
-        val identifiers = listOf("iPhone12,1", "iPhone13,2", "iPhone14,5")
-        val osTargets = (14..27).map { "iOS $it" }
-        var selectedDevice = 0
+        var deviceRows = emptyList<FirmwareDevice>()
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(24))
@@ -360,28 +359,91 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(box) }
         setContentView(scroll)
         box.addView(text("Kestrel Firmware Catalogue", 25f, white, true))
-        box.addView(text("Live device-specific IPSW.me metadata · iOS 14–27", 14f, Color.LTGRAY)
+        box.addView(text("Live IPSW.me device and firmware metadata · iOS 14–27", 14f, Color.LTGRAY)
             .apply { setPadding(0, dp(6), 0, dp(16)) })
-        box.addView(text("REFERENCE IPHONE", 12f, Color.rgb(105, 190, 255), true))
+
+        box.addView(text("IPHONE / IPOD MODEL", 12f, Color.rgb(105, 190, 255), true))
         val deviceSpinner = Spinner(this)
-        deviceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, devices)
-        deviceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { selectedDevice = position }
-        }
+        val deviceAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            mutableListOf("Loading supported models…"))
+        deviceSpinner.adapter = deviceAdapter
         box.addView(deviceSpinner)
+
         box.addView(text("TARGET IOS GENERATION", 12f, Color.rgb(105, 190, 255), true)
             .apply { setPadding(0, dp(16), 0, dp(6)) })
+        val osTargets = (14..27).map { "iOS $it" }
         val osSpinner = Spinner(this)
         osSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, osTargets)
         box.addView(osSpinner)
+
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(results)
-        box.addView(button("Check signed firmware") {
-            val identifier = identifiers[selectedDevice]
-            val targetVersion = osTargets[osSpinner.selectedItemPosition].removePrefix("iOS ")
+        val modelStatus = text("Loading the full iPhone and iPod model list from IPSW.me…", 13f, Color.LTGRAY)
+            .apply { setPadding(0, dp(10), 0, dp(8)) }
+        box.addView(modelStatus)
+
+        Thread {
+            var loadError: String? = null
+            var loadedDevices = emptyList<FirmwareDevice>()
+            try {
+                val connection = URL("https://api.ipsw.me/v4/devices").openConnection() as HttpURLConnection
+                try {
+                    connection.requestMethod = "GET"
+                    connection.connectTimeout = 12000
+                    connection.readTimeout = 15000
+                    connection.setRequestProperty("Accept", "application/json")
+                    if (connection.responseCode !in 200..299) {
+                        throw IllegalStateException("Device catalogue HTTP " + connection.responseCode)
+                    }
+                    val payload = connection.inputStream.bufferedReader().use { it.readText() }
+                    val array = JSONArray(payload)
+                    val found = mutableListOf<FirmwareDevice>()
+                    for (i in 0 until array.length()) {
+                        val item = array.optJSONObject(i) ?: continue
+                        val identifier = item.optString("identifier", "")
+                        val name = item.optString("name", identifier)
+                        val family = item.optString("product_type", "").lowercase()
+                        val isPhoneOrIpod = family == "iphone" || family == "ipod" ||
+                            name.startsWith("iPhone", true) || name.startsWith("iPod", true) ||
+                            identifier.startsWith("iPhone", true) || identifier.startsWith("iPod", true)
+                        if (identifier.isNotBlank() && isPhoneOrIpod) {
+                            found.add(FirmwareDevice(name, identifier))
+                        }
+                    }
+                    loadedDevices = found.distinctBy { it.identifier }
+                        .sortedWith(compareBy<FirmwareDevice> { it.name.lowercase() }.thenBy { it.identifier })
+                    if (loadedDevices.isEmpty()) throw IllegalStateException("No iPhone or iPod models were returned")
+                } finally { connection.disconnect() }
+            } catch (e: Exception) {
+                loadError = e.message ?: e.javaClass.simpleName
+            }
+            runOnUiThread {
+                if (loadError == null) {
+                    deviceRows = loadedDevices
+                    deviceAdapter.clear()
+                    deviceAdapter.addAll(deviceRows.map { "${it.name} · ${it.identifier}" })
+                    deviceAdapter.notifyDataSetChanged()
+                    modelStatus.text = "${deviceRows.size} iPhone / iPod models loaded. Availability depends on each model's release history."
+                } else {
+                    deviceAdapter.clear()
+                    deviceAdapter.add("Could not load device list")
+                    deviceAdapter.notifyDataSetChanged()
+                    modelStatus.text = "Could not load models from IPSW.me: $loadError\nCheck your connection, then reopen the catalogue."
+                    modelStatus.setTextColor(Color.rgb(255, 170, 150))
+                }
+            }
+        }.start()
+
+        box.addView(button("Check IPSW firmware") {
+            val selectedIndex = deviceSpinner.selectedItemPosition
+            if (deviceRows.isEmpty() || selectedIndex !in deviceRows.indices) {
+                Toast.makeText(this, "Wait for the IPSW.me model list to load first.", Toast.LENGTH_LONG).show()
+                return@button
+            }
+            val identifier = deviceRows[selectedIndex].identifier
+            val targetMajor = osTargets[osSpinner.selectedItemPosition].removePrefix("iOS ").toInt()
             results.removeAllViews()
-            results.addView(text("Checking IPSW.me catalogue for $identifier…", 14f, Color.LTGRAY)
+            results.addView(text("Checking all iOS $targetMajor IPSW entries for $identifier…", 14f, Color.LTGRAY)
                 .apply { setPadding(0, dp(14), 0, dp(14)) })
             Thread {
                 var rows = emptyList<FirmwareRow>()
@@ -392,9 +454,9 @@ class MainActivity : Activity() {
                     try {
                         connection.requestMethod = "GET"
                         connection.connectTimeout = 12000
-                        connection.readTimeout = 15000
+                        connection.readTimeout = 20000
                         connection.setRequestProperty("Accept", "application/json")
-                        if (connection.responseCode !in 200..299) throw IllegalStateException("Catalogue HTTP " + connection.responseCode)
+                        if (connection.responseCode !in 200..299) throw IllegalStateException("Firmware catalogue HTTP " + connection.responseCode)
                         val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                         if (json.optString("identifier") != identifier) throw IllegalStateException("Device identifier mismatch")
                         val array = json.optJSONArray("firmwares") ?: throw IllegalStateException("Firmware list missing")
@@ -402,35 +464,43 @@ class MainActivity : Activity() {
                         for (i in 0 until array.length()) {
                             val item = array.optJSONObject(i) ?: continue
                             val version = item.optString("version", "")
-                            if (version != targetVersion && !version.startsWith("$targetVersion.")) continue
+                            if (version.substringBefore(".").toIntOrNull() != targetMajor) continue
                             val url = item.optString("url", "")
                             if (!url.startsWith("https://updates.cdn-apple.com/")) continue
                             found.add(FirmwareRow(version, item.optString("buildid", "Unknown"),
                                 item.optBoolean("signed", false), item.optLong("filesize", -1L), url))
                         }
-                        rows = found.sortedWith(compareByDescending<FirmwareRow> { it.signed }.thenByDescending { it.version })
+                        rows = found.sortedWith(compareByDescending<FirmwareRow> { it.signed }
+                            .thenByDescending { it.version })
                     } finally { connection.disconnect() }
-                } catch (e: Exception) { error = e.message ?: e.javaClass.simpleName }
+                } catch (e: Exception) {
+                    error = e.message ?: e.javaClass.simpleName
+                }
                 runOnUiThread {
                     results.removeAllViews()
                     if (error != null) {
                         results.addView(text("Catalogue check failed: $error", 14f, Color.rgb(255, 170, 150))
                             .apply { setPadding(0, dp(12), 0, dp(12)) })
                     } else if (rows.isEmpty()) {
-                        results.addView(text("No iOS $targetVersion IPSW entries were returned for $identifier.", 14f, white)
+                        results.addView(text("No iOS $targetMajor IPSW entries were returned for $identifier. This model may not support that iOS generation.", 14f, white)
                             .apply { setPadding(0, dp(12), 0, dp(12)) })
                     } else {
-                        results.addView(text("Results for $identifier · iOS $targetVersion. Signing status is catalogue-reported and may be stale; recheck before any restore.",
-                            13f, Color.LTGRAY).apply { setPadding(0, dp(12), 0, dp(10)) })
+                        val signedCount = rows.count { it.signed }
+                        results.addView(text(
+                            "${rows.size} matching IPSW entries · $signedCount reported signed · $identifier\nSigning status is catalogue-reported and can change; check IPSW.me again before relying on it.",
+                            13f, Color.LTGRAY
+                        ).apply { setPadding(0, dp(12), 0, dp(10)) })
                         rows.forEach { row ->
                             val card = LinearLayout(this).apply {
                                 orientation = LinearLayout.VERTICAL
                                 setPadding(dp(14), dp(12), dp(14), dp(12))
-                                background = GradientDrawable().apply { setColor(Color.rgb(31, 43, 68)); cornerRadius = dp(12).toFloat() }
+                                background = GradientDrawable().apply {
+                                    setColor(Color.rgb(31, 43, 68)); cornerRadius = dp(12).toFloat()
+                                }
                             }
                             card.addView(text("iOS ${row.version} · ${row.build}", 16f, white, true))
                             val sizeText = if (row.size > 0) android.text.format.Formatter.formatFileSize(this, row.size) else "Size unavailable"
-                            card.addView(text((if (row.signed) "Reported signed" else "Not signed") + " · $sizeText",
+                            card.addView(text((if (row.signed) "Reported signed" else "Unsigned") + " · $sizeText",
                                 13f, if (row.signed) Color.rgb(100, 230, 160) else Color.rgb(255, 170, 150))
                                 .apply { setPadding(0, dp(5), 0, dp(8)) })
                             if (row.signed) card.addView(button("Open Apple-hosted IPSW link") {
@@ -442,8 +512,11 @@ class MainActivity : Activity() {
                 }
             }.start()
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
-        box.addView(text("LIMITS\nThis catalogue reads metadata from the public IPSW.me v4 API. It displays entries reported as signed and opens the Apple CDN URL externally. It does not download firmware inside Kestrel, verify restore authorization with Apple's TSS server, decrypt firmware, or boot iOS. The iPhone profiles are catalogue targets only, not proof of hardware emulation.",
-            13f, Color.rgb(255, 205, 145)).apply { setPadding(0, dp(18), 0, dp(18)) })
+
+        box.addView(text(
+            "SCOPE & LIMITS\nThe model list and firmware entries come from the public IPSW.me v4 API. Kestrel shows the iOS 14–27 generation range, then filters the actual firmware history returned for the selected iPhone or iPod. Older and newer generations will only appear where that device has matching firmware. Signed status is a third-party catalogue report, not a live Apple TSS authorization check. This feature does not download inside Kestrel, decrypt, install, or boot iOS.",
+            13f, Color.rgb(255, 205, 145)
+        ).apply { setPadding(0, dp(18), 0, dp(18)) })
         box.addView(button("Open IPSW.me website") {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://ipsw.me/")))
         })
