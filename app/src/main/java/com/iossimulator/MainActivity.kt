@@ -98,6 +98,8 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         root.addView(button("QEMU ARM64 Lab") { showQemuLab() },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        root.addView(button("Kestrel Kernel Lab") { showKestrelLab() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         root.addView(text("This app simulates the iOS interface. It does not contain Apple's iOS firmware or run iPhone apps.", 12f, white)
             .apply { setPadding(0, dp(16), 0, 0) })
     }
@@ -175,6 +177,49 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
     }
 
+
+    private fun showKestrelLab() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(26), dp(22), dp(24))
+            setBackgroundColor(Color.rgb(12, 20, 36))
+        }
+        val scroll = ScrollView(this).apply { addView(box) }
+        setContentView(scroll)
+
+        box.addView(text("Kestrel Kernel Lab", 27f, white, true))
+        box.addView(text("Native Android + C++ runtime bridge", 14f, Color.LTGRAY)
+            .apply { setPadding(0, dp(5), 0, dp(18)) })
+
+        val loaded = KestrelBridge.isLoaded()
+        box.addView(text(
+            "JNI STATUS: " + if (loaded) "CONNECTED" else "NOT LOADED",
+            14f, if (loaded) Color.rgb(100, 230, 160) else Color.rgb(255, 150, 130), true
+        ))
+        box.addView(text(KestrelBridge.getBuildInfo(), 14f, white)
+            .apply { setPadding(0, dp(10), 0, dp(16)) })
+
+        val results = text(
+            if (loaded) "Run the native smoke test to check task creation, virtual memory and message IPC."
+            else "The native library did not load. Check that this device ABI is included in the APK.",
+            14f, Color.LTGRAY
+        )
+        results.setPadding(dp(14), dp(14), dp(14), dp(14))
+        results.setBackground(GradientDrawable().apply {
+            setColor(Color.rgb(31, 43, 68)); cornerRadius = dp(14).toFloat()
+        })
+        box.addView(results)
+
+        box.addView(button("Run Kestrel native self-test") {
+            results.text = KestrelBridge.runSelfTest()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+
+        box.addView(text(
+            "CURRENT SCOPE\\nThis is a real JNI connection from the Android app to our C++ Kestrel library. The prototype currently tests task records, bounded virtual-memory regions and message-port IPC. It is NOT an XNU replacement, does not execute ARM64 guest code, and cannot boot iOS or run IPA apps yet.",
+            14f, Color.rgb(255, 205, 145)
+        ).apply { setPadding(0, dp(18), 0, dp(18)) })
+        box.addView(button("Back to Home") { showHome() })
+    }
 
     private fun showIDroidLab() {
         val manager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
