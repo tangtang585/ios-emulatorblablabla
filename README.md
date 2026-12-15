@@ -1,1 +1,20 @@
-# ios-emulatorblablabla
+# iOS Emulator (Android)
+
+An iOS-inspired interface simulator targeting Android 9+ (API 28+).
+
+## Included
+- Selectable iOS 15, 16, 17, 18, 26 and 27 preview labels
+- iPhone-inspired home screen and app tiles
+- Control Center and simple app previews
+- Experimental execution information screen
+
+## Important limitations
+This project is a visual simulator, not Apple's iOS operating system. Selecting a version changes the preview label; it does not install or boot that iOS release. The experimental execution screen is informational only. Android devices cannot generally boot iOS firmware or run arbitrary IPA files. No iOS firmware or Apple proprietary components are bundled.
+
+## Build APK
+1. Open the repository's Actions tab.
+2. Select Build Android APK and run the workflow, or push to main.
+3. Download the ios-emulator-debug-apk artifact from the completed run.
+4. Extract the ZIP and install app-debug.apk on an Android 9+ device.
+
+Minimum Android version: Android 9 (API 28). Build JDK: 17.
