@@ -2,6 +2,8 @@ name: Build Kestrel Android QEMU runtime
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
