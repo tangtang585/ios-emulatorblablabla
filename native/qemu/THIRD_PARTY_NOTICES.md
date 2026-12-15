@@ -1,8 +1,9 @@
 # Third-party notices: Kestrel Android QEMU runtime
 
-The optional Android ARM64 QEMU runtime is built from source during the
-`Build Kestrel Android QEMU runtime` workflow. It is not part of the ordinary
-Kestrel APK unless a later, separately reviewed integration explicitly adds it.
+The Android ARM64 QEMU runtime is built from source during the
+`Build Kestrel Android QEMU runtime` workflow and is packaged into the
+integrated Kestrel APK by that workflow. The APK includes the three runtime
+ELF files under the arm64-v8a native library directory.
 
 ## QEMU
 
