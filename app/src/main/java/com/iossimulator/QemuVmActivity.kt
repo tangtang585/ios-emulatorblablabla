@@ -23,6 +23,7 @@ class QemuVmActivity : Activity() {
     private val blue = Color.rgb(105, 190, 255)
     private lateinit var details: TextView
     private lateinit var memorySpinner: Spinner
+    private lateinit var memoryInfo: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -98,13 +99,26 @@ class QemuVmActivity : Activity() {
 
         root.addView(label("GUEST MEMORY", 11f, blue, true))
         memorySpinner = Spinner(this)
+        val memoryChoices = listOf("Auto (recommended)", "128 MB", "256 MB", "384 MB", "512 MB")
         memorySpinner.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item,
-            listOf("256 MB", "384 MB", "512 MB")
+            this, android.R.layout.simple_spinner_dropdown_item, memoryChoices
         )
+        val savedMode = prefs.getString("memory_mode", "auto")
         val savedMemory = prefs.getInt("memory_mb", 256)
-        memorySpinner.setSelection(listOf(256, 384, 512).indexOf(savedMemory).coerceAtLeast(0))
+        val selectedIndex = if (savedMode == "manual") {
+            listOf(128, 256, 384, 512).indexOf(savedMemory).let { if (it >= 0) it + 1 else 0 }
+        } else 0
+        memorySpinner.setSelection(selectedIndex)
+        memoryInfo = label(memoryRecommendation(), 12f, muted)
         root.addView(memorySpinner)
+        root.addView(memoryInfo.apply { setPadding(0, dp(6), 0, 0) })
+        memorySpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                memoryInfo.text = if (position == 0) memoryRecommendation()
+                    else "Manual guest RAM: ${listOf(128, 256, 384, 512)[position - 1]} MB"
+            }
+        }
 
         root.addView(label("MACHINE PROFILE", 11f, blue, true).apply {
             setPadding(0, dp(16), 0, dp(6))
@@ -117,9 +131,15 @@ class QemuVmActivity : Activity() {
         root.addView(profile)
 
         root.addView(action("Save VM profile") {
-            val memory = listOf(256, 384, 512)[memorySpinner.selectedItemPosition]
-            prefs.edit().putInt("memory_mb", memory).apply()
-            details.text = "Saved profile: QEMU virt · AArch64 · 1 CPU · $memory MB"
+            val auto = memorySpinner.selectedItemPosition == 0
+            val memory = if (auto) recommendedGuestRamMb() else
+                listOf(128, 256, 384, 512)[memorySpinner.selectedItemPosition - 1]
+            prefs.edit()
+                .putString("memory_mode", if (auto) "auto" else "manual")
+                .putInt("memory_mb", memory)
+                .apply()
+            details.text = "Saved profile: QEMU virt · AArch64 · 1 CPU · $memory MB" +
+                if (auto) " (auto-selected from current available RAM)" else " (manual)"
             Toast.makeText(this, "VM profile saved", Toast.LENGTH_SHORT).show()
         }.apply { setPadding(dp(14), dp(12), dp(14), dp(12)) },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
@@ -186,12 +206,36 @@ class QemuVmActivity : Activity() {
     private fun initrdDescription(): String =
         prefs.getString("initrd_name", null) ?: "No initramfs selected"
 
+    private fun recommendedGuestRamMb(): Int {
+        val manager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+        val info = android.app.ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        // Keep at least 768 MiB available to Android, then use a conservative,
+        // capped guest allocation. This is a one-time estimate, not live resizing.
+        val usableMb = ((info.availMem / (1024L * 1024L)) - 768L).coerceAtLeast(0L)
+        return when {
+            usableMb >= 512L -> 512
+            usableMb >= 384L -> 384
+            usableMb >= 256L -> 256
+            else -> 128
+        }
+    }
+
+    private fun memoryRecommendation(): String {
+        val manager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+        val info = android.app.ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        val availableMb = info.availMem / (1024L * 1024L)
+        return "Available system RAM: about $availableMb MB · Auto guest allocation: ${recommendedGuestRamMb()} MB (keeps an Android memory reserve)"
+    }
+
     private fun runtimeReport(): String {
         val nativeDir = File(applicationInfo.nativeLibraryDir)
         val engine = File(nativeDir, "libqemu-system-aarch64.so")
         val abi = android.os.Build.SUPPORTED_ABIS.joinToString()
-        val memoryClass = (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass
-        return "HOST: ${android.os.Build.MODEL}\nABI: $abi\nApp memory class: $memoryClass MB\n" +
+        val manager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+        val memoryClass = manager.memoryClass
+        return "HOST: ${android.os.Build.MODEL}\nABI: $abi\nApp memory class: $memoryClass MB\n${memoryRecommendation()}\n" +
             if (engine.exists()) {
                 "QEMU engine library detected, but the VM launch adapter is not connected."
             } else {
