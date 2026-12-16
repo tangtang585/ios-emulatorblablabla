@@ -33,9 +33,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(27, 48, 92)
-        window.navigationBarColor = Color.rgb(15, 20, 38)
-        showHome()
+        // Open the actual QEMU virtual-machine console first. The iOS interface preview
+        // remains available only from the research home screen.
+        startActivity(Intent(this, QemuVmActivity::class.java))
+        finish()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
