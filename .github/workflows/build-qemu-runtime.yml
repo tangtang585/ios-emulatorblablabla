@@ -108,6 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      # Build the VM-first v0.5.0 app from kestrel-kernel-prototype.
       - name: Checkout Kestrel Android app
         uses: actions/checkout@v4
         with:
